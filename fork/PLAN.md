@@ -1,0 +1,113 @@
+# Plan and decisions
+
+For anyone picking this up in a new session, on any machine. Read
+[README.md](README.md) in this folder first for how the fork works and what has been
+verified; this file says what we are building, what has been decided, and what is next.
+
+## Goal
+
+One Android app, distributed through GitHub releases, that lets someone run AI coding
+agents on their phone and have them operate the phone, **without ever using a
+terminal**. The terminal stays in the app for people who want it.
+
+The app bundles what today takes two apps and a page of commands: Termux, Termux:API,
+the agents, adb to the phone itself, and remote control.
+
+## Decisions (made by the owner; do not reopen without asking)
+
+| Topic | Decision |
+| --- | --- |
+| Repository | `hongdp/agent-kit-app`, GPL-3.0-only (it is a modified Termux). Private until release. |
+| Package id | `com.tagkit`. Final. It must stay 10 bytes; see README.md. |
+| App name | Agent Kit |
+| Chat | No chat UI in the app. The user talks to the agent through remote control from the Claude app (and the Antigravity web page for `agy`). |
+| Distribution | GitHub releases. Not Google Play: `targetSdk` must stay 28 so that programs in app storage can run. |
+| Where to build | The home server (fast). If it is unavailable, push to `main` and use the APK from the Build workflow. |
+| Coexistence | The app must install next to the official Termux and leave it untouched. |
+| Migration | Data must move from Termux into this app with no manual fixing afterwards. |
+
+Not decided yet: the release signing key (the owner will hold it), the first version
+number, and when the repository becomes public.
+
+## Where things stand
+
+Done and tested on a Pixel 10 Pro Fold (Android 17):
+
+- The renamed app builds, installs next to Termux and completes its bootstrap.
+- Official Termux packages install through the repoint hook, including the glibc repo.
+- Claude Code and Antigravity CLI run inside the app.
+- Data migration from Termux (`fork/migrate/`), tested with a real 2 GB home directory.
+- CI builds the debug APK on every push to `main`.
+
+Not started: every part of the user interface below. Today the app still looks and
+behaves like Termux.
+
+## What to build next, in order
+
+1. **First-run wizard.** Replaces the terminal as the first screen.
+   - Run `apt-get full-upgrade` before anything else (a fresh bootstrap breaks `curl`
+     otherwise), then install the packages the agents need.
+   - Install the agent the user picks. For Claude Code this is `install.sh` from
+     [termux-agent-kit](https://github.com/hongdp/termux-agent-kit) with the package
+     id replaced; bring that logic into this repo so nothing is cloned at run time.
+   - Offer "Import from Termux" (the receiving half of `fork/migrate/`, moved from
+     `nc` into the app; the user still pastes one command into Termux).
+   - Show progress and a readable error when a step fails, with a way to retry.
+2. **Sign-in.** Both agents sign in through a terminal flow that opens a browser and
+   takes a pasted code. First version: show that flow in an embedded terminal view
+   inside the wizard. Not tested yet on a fresh install (the test install got its
+   sign-in through migration).
+3. **Wireless debugging pairing.** A screen that walks the user through Developer
+   options, takes the pairing code from a notification input (as Shizuku does), and
+   finds the pairing and connect ports with Android's `NsdManager`
+   (`_adb-tls-pairing._tcp`, `_adb-tls-connect._tcp`) so the user never types a port.
+   Reconnect automatically when the port changes.
+4. **Agent service.** A foreground service that starts `claude remote-control` (and
+   optionally `agy --remote-control`) in a project folder containing the instruction
+   file, keeps it running, and restarts it after a crash or a reboot. A status screen
+   with start, stop, and what is currently connected.
+5. **Built-in Termux:API.** Start with what the agents use: clipboard (typing text into
+   apps is done by pasting), notifications, battery, wake lock. Then the rest.
+6. **Release.** Signed release build, version, changelog, update check.
+
+## Rules that apply to the agent's behaviour on the phone
+
+These come from the owner and from what went wrong during earlier work. They belong in
+the instruction file the app installs, and in any test you run on the phone:
+
+- Stop before anything that spends money or sends something to another person; the
+  user presses the final button.
+- Do not change system settings the user did not ask to change. If a test needs one
+  changed, record the old value and put it back.
+- Never turn off Wireless debugging, Developer options or Wi-Fi.
+- Launch apps with `am start -n <package>/<activity>`, not `monkey`.
+- Type text by setting the clipboard and sending `keyevent 279`, not `input text`.
+- When a test takes over the screen, switch back to the app the user was in when done.
+- The default permission mode for sessions started from the Claude app has been
+  `auto` so far. Anything more permissive needs the owner's explicit choice.
+
+## Testing on the phone
+
+- The test phone is reached through adb from Termux on the phone itself. A session on
+  the home server cannot install or run anything on the phone unless the server's adb
+  is paired with it, which is not set up. Until then: build on the server, then
+  install and test from a session on the phone.
+- Debug builds are debuggable, so `adb shell run-as com.tagkit` works for copying
+  files in and reading results. Do not test glibc programs (Claude Code) through
+  `run-as`; README.md explains why and what to do instead.
+- The installed debug app on the test phone already contains a migrated copy of the
+  owner's real data, including sign-ins and keys. Treat it accordingly, and do not
+  wipe it without asking.
+
+## Risks to keep in view
+
+- Byte-patching packages is fragile where an id is inside compressed data. So far no
+  package has failed because of it.
+- Android kills background processes and limits child processes
+  ("phantom process killer"). The service in step 4 has to survive that or tell the
+  user which setting to change.
+- Upstream changes in Termux, Claude Code or Antigravity CLI can break the app. Keep
+  the fork-specific changes small and scripted (`fork/rename.sh`,
+  `fork/wire-build.py`) so they can be reapplied on a newer upstream.
+- The app gives an AI adb-level control of a phone. Defaults, wording and the
+  stop-before-paying rule matter more here than in the guides.
