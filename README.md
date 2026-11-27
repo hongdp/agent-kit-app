@@ -1,3 +1,25 @@
+# Agent Kit (work in progress)
+
+An Android app for running AI coding agents (Claude Code, Antigravity CLI) on the
+phone and letting them operate it, without the user having to use a terminal. The
+terminal is still there for those who want it.
+
+**This is a modified version of [Termux](https://github.com/termux/termux-app).** It is
+not affiliated with or supported by the Termux project. Changes from upstream: the
+package id is `com.tagkit` (so it installs next to Termux), the official bootstrap and
+packages are byte-patched to that id, and the app is being extended with a setup
+wizard and agent controls. See [fork/README.md](fork/README.md) for how the rename
+works and what has been verified. Licensed under GPL-3.0-only, like Termux; see
+[LICENSE.md](LICENSE.md).
+
+Status: early development. Nothing here is ready for general use.
+
+Companion guides and scripts: [termux-agent-kit](https://github.com/hongdp/termux-agent-kit).
+
+---
+
+The upstream Termux README follows.
+
 # Termux application
 
 [![Build status](https://github.com/termux/termux-app/workflows/Build/badge.svg)](https://github.com/termux/termux-app/actions)
