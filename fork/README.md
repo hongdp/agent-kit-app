@@ -40,8 +40,25 @@ The technique is from hacksynth/termagent (GPL-3.0).
   works. Test glibc programs in an app session, not through run-as.
 - This app's `adb` and Termux's `adb` both use server port 5037. Starting one can kill
   the other's server. The app should set `ANDROID_ADB_SERVER_PORT` to its own port.
-- Not tested yet: agent sign-in, adb pairing from inside the app, Termux:API, plugins.
+- The app sets `ANDROID_ADB_SERVER_PORT=5038` in `etc/profile.d/tagkit.sh` for the adb port clash above.
+- Not tested yet: a fresh agent sign-in, adb pairing from inside the app, Termux:API, plugins.
 
 ## Dev helper
 
 `fork/dev/tk-run.sh` runs a script inside the installed debug app through `run-as`.
+
+## Developing
+
+- **Usual build machine:** the home server. `. ../env.sh && ./gradlew --no-daemon assembleDebug`
+  takes under a minute; copy the arm64 APK to the phone and `adb install -r` it.
+- **Without that machine:** edit anywhere (the phone has a clone), push to `main`, and
+  the Build workflow produces the APK. Fetch it with
+  `gh run download --repo hongdp/agent-kit-app -n agent-kit-debug-arm64-v8a`.
+  The phone itself cannot build the app: there is no Android NDK for it.
+- **Running a script in an app session:** write a guarded `~/.bash_profile` through
+  `run-as`, relaunch the activity, and read the output file back (see the notes above
+  on why `run-as` alone is not enough).
+
+## Moving data from Termux
+
+See [migrate/README.md](migrate/README.md).
