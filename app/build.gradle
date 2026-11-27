@@ -4,7 +4,7 @@ plugins {
 
 ext {
     // The packageVariant defines the bootstrap variant that will be included in the app APK.
-    // This must be supported by com.termux.shared.termux.TermuxBootstrap.PackageVariant or app will
+    // This must be supported by com.tagkit.shared.termux.TermuxBootstrap.PackageVariant or app will
     // crash at startup.
     // Bootstrap of a different variant must not be manually installed by the user after app installation
     // by replacing $PREFIX since app code is dependant on the variant used to build the APK.
@@ -13,7 +13,7 @@ ext {
 }
 
 android {
-    namespace "com.termux"
+    namespace "com.tagkit"
 
     compileSdkVersion project.properties.compileSdkVersion.toInteger()
     ndkVersion = System.getenv("JITPACK_NDK_VERSION") ?: project.properties.ndkVersion
@@ -51,7 +51,7 @@ android {
 
         buildConfigField "String", "TERMUX_PACKAGE_VARIANT", "\"" + project.ext.packageVariant + "\"" // Used by TermuxApplication class
 
-        manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.termux"
+        manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.tagkit"
         manifestPlaceholders.TERMUX_APP_NAME = "Termux"
         manifestPlaceholders.TERMUX_API_APP_NAME = "Termux:API"
         manifestPlaceholders.TERMUX_BOOT_APP_NAME = "Termux:Boot"
@@ -236,8 +236,24 @@ task downloadBootstraps() {
     }
 }
 
+// tagkit: byte-patch the verified upstream bootstraps for this app's package id.
+task patchBootstraps() {
+    dependsOn downloadBootstraps
+    doLast {
+        ["aarch64", "arm", "i686", "x86_64"].each { arch ->
+            def src = new File(projectDir, "src/main/cpp/bootstrap-" + arch + ".zip")
+            def dst = new File(projectDir, "src/main/cpp/tagkit-bootstrap-" + arch + ".zip")
+            if (!dst.exists() || dst.lastModified() < src.lastModified()) {
+                def p = ["bash", new File(rootDir, "fork/patch-bootstrap.sh").path, src.path, dst.path].execute()
+                p.waitForProcessOutput(System.out, System.err)
+                if (p.exitValue() != 0) throw new GradleException("patch-bootstrap.sh failed for " + arch)
+            }
+        }
+    }
+}
+
 afterEvaluate {
     android.applicationVariants.all { variant ->
-        variant.javaCompileProvider.get().dependsOn(downloadBootstraps)
+        variant.javaCompileProvider.get().dependsOn(patchBootstraps)
     }
 }
