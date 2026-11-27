@@ -88,10 +88,12 @@ the instruction file the app installs, and in any test you run on the phone:
 
 ## Testing on the phone
 
-- The test phone is reached through adb from Termux on the phone itself. A session on
-  the home server cannot install or run anything on the phone unless the server's adb
-  is paired with it, which is not set up. Until then: build on the server, then
-  install and test from a session on the phone.
+- The test phone is reachable in two ways. From Termux on the phone itself (adb to
+  `127.0.0.1`), and from the home server, whose adb was paired with the phone on
+  2026-11-27. On the server, adb is `~/android-sdk/platform-tools/adb`; it finds the
+  phone through mDNS (`adb mdns services`) and reconnects by itself when the port
+  changes, as long as both are on the same Wi-Fi and Wireless debugging is on. So a
+  session on the server can build, `adb install -r` and test in one place.
 - Debug builds are debuggable, so `adb shell run-as com.tagkit` works for copying
   files in and reading results. Do not test glibc programs (Claude Code) through
   `run-as`; README.md explains why and what to do instead.
