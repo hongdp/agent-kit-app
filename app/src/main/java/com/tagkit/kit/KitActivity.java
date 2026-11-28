@@ -32,6 +32,7 @@ import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.tagkit.BuildConfig;
 import com.tagkit.R;
 import com.tagkit.app.KitBridge;
 import com.tagkit.app.TermuxActivity;
@@ -177,6 +178,10 @@ public final class KitActivity extends AppCompatActivity {
         });
         followLog();
 
+        findViewById(R.id.kit_update_get).setOnClickListener(v -> {
+            String page = UpdateCheck.page(this);
+            if (page != null) openPage(page);
+        });
         findViewById(R.id.kit_agents_battery_allow).setOnClickListener(v -> openSettings(
             new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))));
 
@@ -270,6 +275,10 @@ public final class KitActivity extends AppCompatActivity {
             // "On" without the service: it was lost somehow. This screen being in front
             // is a moment when starting it is allowed.
             AgentService.resume(this);
+            // Releases do not update by themselves; ask once a day whether there is one.
+            new Thread(() -> {
+                if (UpdateCheck.refresh(getApplicationContext())) mHandler.post(() -> refresh(true));
+            }, "kit-update-check").start();
         }
     }
 
@@ -326,6 +335,11 @@ public final class KitActivity extends AppCompatActivity {
 
     private void drawHome() {
         ((TextView) findViewById(R.id.kit_intro)).setText(mBootstrapReady ? R.string.kit_intro : R.string.kit_preparing);
+
+        String newer = UpdateCheck.newerVersion(this);
+        findViewById(R.id.kit_update).setVisibility(newer != null ? View.VISIBLE : View.GONE);
+        if (newer != null) ((TextView) findViewById(R.id.kit_update_text)).setText(getString(R.string.kit_update_available, newer));
+        ((TextView) findViewById(R.id.kit_version)).setText(getString(R.string.kit_version, BuildConfig.KIT_VERSION));
 
         boolean anyRemote = false;
         for (Agent agent : Agent.values()) {

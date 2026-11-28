@@ -46,6 +46,9 @@
 
     <string name="kit_intro">Run AI coding agents on this phone and let them operate it.</string>
     <string name="kit_preparing">Unpacking the base system…</string>
+    <string name="kit_version">Agent Kit %1$s</string>
+    <string name="kit_update_available">Agent Kit %1$s is out.</string>
+    <string name="kit_action_update">Get it</string>
 
     <string name="kit_agent_claude">Claude Code</string>
     <string name="kit_agent_claude_about">Anthropic\'s agent. Needs a Claude subscription and about 1 GB of storage.</string>
