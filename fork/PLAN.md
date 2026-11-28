@@ -59,7 +59,10 @@ agent service, step 4. README.md, "Remote control".
 Built and tested on the phone (2026-11-27): the first part of step 5, the commands
 agents use. README.md, "The built-in API".
 
-Not started: the rest of step 5, and step 6.
+Built (2026-11-27): everything of step 6 that does not need the owner. README.md,
+"Releasing".
+
+Not started: the rest of step 5 (the Termux:API commands agents do not use).
 
 ## What to build next, in order
 
@@ -110,7 +113,13 @@ Not started: the rest of step 5, and step 6.
 
    What it was asked to do: Start with what the agents use: clipboard (typing text into
    apps is done by pasting), notifications, battery, wake lock. Then the rest.
-6. **Release.** Signed release build, version, changelog, update check.
+6. **Release.** *Built:* the version scheme, signing with a key from the environment,
+   `fork/CHANGELOG.md`, a workflow that publishes a release when a tag is pushed, and
+   the update check. *Left, for the owner:* the keystore and its four secrets, the
+   first version number, making the repository public, and pushing the first tag;
+   README.md, "Releasing", lists the steps.
+
+   What it was asked to do: Signed release build, version, changelog, update check.
 
 ## Rules that apply to the agent's behaviour on the phone
 

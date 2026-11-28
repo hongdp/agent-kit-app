@@ -236,6 +236,49 @@ through `run-as`: the battery's state in under half a second; a notification sho
 and removed; text with quotes and Chinese put on the clipboard and read back the same;
 the clipboard cleared. Not checked: the commands called by an agent in a session.
 
+## Releasing
+
+Everything for a release is in place except what only the owner can supply: the key,
+the first version number, and making the repository public.
+
+- **Version.** `kitVersion` in `gradle.properties` is Agent Kit's own version
+  (`0.0.0`: no release yet). The app's `versionName` is Termux's with it behind,
+  `0.118.0+kit.0.1.0`, because packages read `versionName` as `TERMUX_VERSION` and
+  compare it; `versionCode` is `118 * 1000000 + major * 10000 + minor * 100 + patch`,
+  so it grows with either. `BuildConfig.KIT_VERSION` is what the app shows and
+  compares.
+- **Key.** The release build is signed with the keystore named by
+  `TAGKIT_RELEASE_STORE_FILE`, with `TAGKIT_RELEASE_STORE_PASSWORD`,
+  `TAGKIT_RELEASE_KEY_ALIAS` and `TAGKIT_RELEASE_KEY_PASSWORD`. Without them
+  `assembleRelease` leaves the APKs unsigned. The key is never in the repository.
+- **Workflow.** Pushing a tag like `v0.1.0` runs `.github/workflows/release.yml`: it
+  runs the tests, builds the release APKs with the version from the tag, signs them
+  with the keystore from four repository secrets (named at the top of the file), and
+  publishes a GitHub release with the arm64 and the universal APK. The notes are the
+  section of `fork/CHANGELOG.md` named after the version; the workflow stops if there
+  is none.
+- **Update check.** GitHub releases do not update by themselves. `UpdateCheck.java`
+  asks GitHub for the latest release once a day while the first screen is open; if it
+  is newer, the screen says so with a button to the release's page. Nothing is
+  downloaded or installed by the app. While the repository is private the request
+  fails and nothing is shown.
+
+To make the first release: create a keystore and keep it safe (an app can only ever be
+updated by APKs signed with the same key); add the four secrets; rename "Unreleased"
+in `fork/CHANGELOG.md` to the version; make the repository public; push the tag.
+Installing a release over a debug build does not work, and the other way round
+neither: they are signed with different keys, and Android then wants the app
+uninstalled first, which deletes its data. Move data with "Import from Termux" or the
+backup described under "Developing".
+
+Checked: `assembleRelease` builds with code shrinking on; without the key variables
+the APK is unsigned, with them (the test key) it is signed; `-PkitVersion=0.1.0` gives
+`0.118.0+kit.0.1.0` and code 118000100. The release build signed with the test key was
+installed on the phone over the debug build: the service came back with both agents
+and nothing crashed; its screen was not looked at, the phone had locked. Not checked:
+the release workflow itself, which needs the secrets and a tag, and the update check
+against a real release.
+
 ## Found along the way
 
 - `glibc` and `openssl-glibc` ship a `conffiles` list that `dpkg-deb -b` rejects, so the
@@ -273,7 +316,10 @@ the clipboard cleared. Not checked: the commands called by an agent in a session
   `blocked=APP_BACKGROUND`). Work that downloads must run in a foreground service, as
   `SetupService` and Termux's own service do. For testing it means that a command run
   through `run-as` has network only while the app is on screen and the phone unlocked.
-- Not tested yet: a fresh agent sign-in, adb pairing from inside the app, Termux:API, plugins.
+- With the agent service running, the app keeps its network while the phone is locked
+  and dozing: `dumpsys netpolicy` shows `procState=FGS` and `effective=NONE` for the
+  app, and a request from the app's environment reached the internet.
+- Not tested yet: adb pairing from inside the app, plugins.
 
 ## Dev helper
 
