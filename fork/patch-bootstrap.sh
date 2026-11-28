@@ -9,7 +9,7 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 unzip -q "$in" -d "$tmp/x"; cd "$tmp/x"
 grep -rlaZ 'com\.termux' . | xargs -0 -r sed -i 's/com\.termux/com.tagkit/g'
 mkdir -p libexec/tagkit etc/apt/apt.conf.d
-cp "$here/repoint-deb.sh" libexec/tagkit/repoint-deb
+cp "$here/assets/tagkit/repoint-deb.sh" libexec/tagkit/repoint-deb
 printf '%s\n' 'DPkg::Pre-Install-Pkgs { "/data/data/com.tagkit/files/usr/libexec/tagkit/repoint-deb"; };' > etc/apt/apt.conf.d/99-tagkit-repoint
 # Termux's adb uses the default server port; a second server on the same port would
 # kill it, so this app gets its own.
