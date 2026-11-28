@@ -70,6 +70,46 @@ Not checked yet: an import through the screen from start to finish, and that the
 log keeps the newest line in view (changed after the owner saw it stand still once the
 first step had filled the screen; built and installed, not yet looked at on the phone).
 
+## Signing in
+
+The first screen shows for each installed agent whether it is signed in (whether its
+credentials file exists: `~/.claude/.credentials.json`,
+`~/.gemini/antigravity-cli/antigravity-oauth-token`) and offers "Sign in". `SignIn.java`
+then runs the agent's own sign-in in an ordinary terminal session that nobody has to
+look at, which gives it a terminal, the app's foreground service and so network while
+the user is in the browser. The screen reads the address of the sign-in page off that
+session's screen and opens it, waits, and types a code into the session if the page
+gave the user one. "Sign in in the terminal instead" opens the terminal, where that
+session is in the list.
+
+What the two commands do (Claude Code 2.1.332, Antigravity CLI 1.5.18):
+
+- `claude auth login` prints a few lines: the address, then `Paste code here if
+  prompted >`. It ends by itself, with status 0, when the browser has reported back or
+  a code was accepted. It honours `BROWSER`, which the app sets to `true` so that only
+  the app opens the page. It can be run again while signed in.
+- `agy` has no sign-in command. Started without credentials it draws a menu, "Select
+  login method", with Google OAuth selected; the app answers it with Enter. Then it
+  shows the address and a field for a code, and after signing in it goes on to its
+  normal screen, so the app ends the session once the credentials file is written. It
+  breaks the address at the terminal's width, which is why the session is 2000 columns
+  wide. It does not honour `BROWSER` and also tries to open the page itself. It cannot
+  even start without network: `lookup localhost: no such host`.
+
+Checked on the phone (2026-11-27): the signed-in state on the first screen; for Claude
+Code, tapping the button opens the authorization page in Chrome, a wrong code brings
+the command's complaint onto the screen, and Cancel ends the command; for Antigravity,
+tapping the button gets past the menu and opens Google's account page, and when the
+owner signed in there the credentials file was written and the app ended the session,
+as intended. Not seen yet: the "signed in" screen itself, which the owner saw for
+Antigravity but no test captured (during the first Claude test the credentials were
+rewritten and the command ended, which is what success looks like, but nobody was
+watching the screen); a code typed for Antigravity; the terminal button; the page
+staying scrollable above the keyboard.
+
+Each run of `agy` leaves a `dbus-daemon` of its own behind, with or without the app
+ending it. They count against Android's limit on an app's background processes.
+
 ## Found along the way
 
 - `glibc` and `openssl-glibc` ship a `conffiles` list that `dpkg-deb -b` rejects, so the
