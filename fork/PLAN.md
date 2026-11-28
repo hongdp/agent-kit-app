@@ -17,7 +17,7 @@ the agents, adb to the phone itself, and remote control.
 
 | Topic | Decision |
 | --- | --- |
-| Repository | `hongdp/agent-kit-app`, GPL-3.0-only (it is a modified Termux). Private until release. |
+| Repository | `hongdp/agent-kit-app`, GPL-3.0-only (it is a modified Termux). Public since 2026-11-27. |
 | Package id | `com.tagkit`. Final. It must stay 10 bytes; see README.md. |
 | App name | Agent Kit |
 | Chat | No chat UI in the app. The user talks to the agent through remote control from the Claude app (and the Antigravity web page for `agy`). |
@@ -26,8 +26,8 @@ the agents, adb to the phone itself, and remote control.
 | Coexistence | The app must install next to the official Termux and leave it untouched. |
 | Migration | Data must move from Termux into this app with no manual fixing afterwards. |
 
-Not decided yet: the release signing key (the owner will hold it), the first version
-number, and when the repository becomes public.
+Not decided yet: the release signing key (the owner will hold it) and the first version
+number.
 
 ## Where things stand
 
@@ -116,7 +116,7 @@ Not started: the rest of step 5 (the Termux:API commands agents do not use).
 6. **Release.** *Built:* the version scheme, signing with a key from the environment,
    `fork/CHANGELOG.md`, a workflow that publishes a release when a tag is pushed, and
    the update check. *Left, for the owner:* the keystore and its four secrets, the
-   first version number, making the repository public, and pushing the first tag;
+   first version number, and pushing the first tag;
    README.md, "Releasing", lists the steps.
 
    What it was asked to do: Signed release build, version, changelog, update check.

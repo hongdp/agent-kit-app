@@ -247,8 +247,8 @@ the clipboard cleared. Not checked: the commands called by an agent in a session
 
 ## Releasing
 
-Everything for a release is in place except what only the owner can supply: the key,
-the first version number, and making the repository public.
+Everything for a release is in place except what only the owner can supply: the key
+and the first version number.
 
 - **Version.** `kitVersion` in `gradle.properties` is Agent Kit's own version
   (`0.0.0`: no release yet). The app's `versionName` is Termux's with it behind,
@@ -269,12 +269,12 @@ the first version number, and making the repository public.
 - **Update check.** GitHub releases do not update by themselves. `UpdateCheck.java`
   asks GitHub for the latest release once a day while the first screen is open; if it
   is newer, the screen says so with a button to the release's page. Nothing is
-  downloaded or installed by the app. While the repository is private the request
+  downloaded or installed by the app. As long as there is no release the request
   fails and nothing is shown.
 
 To make the first release: create a keystore and keep it safe (an app can only ever be
 updated by APKs signed with the same key); add the four secrets; rename "Unreleased"
-in `fork/CHANGELOG.md` to the version; make the repository public; push the tag.
+in `fork/CHANGELOG.md` to the version; push the tag.
 Installing a release over a debug build does not work, and the other way round
 neither: they are signed with different keys, and Android then wants the app
 uninstalled first, which deletes its data. Move data with "Import from Termux" or the
