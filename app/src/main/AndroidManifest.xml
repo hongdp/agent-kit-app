@@ -79,6 +79,10 @@
             android:name=".kit.SetupService"
             android:exported="false" />
 
+        <service
+            android:name=".kit.PairingService"
+            android:exported="false" />
+
         <activity
             android:name=".app.TermuxActivity"
             android:exported="true"

@@ -49,6 +49,10 @@ kit = '''        <!-- tagkit: the setup screen is what the launcher opens; the t
             android:name=".kit.SetupService"
             android:exported="false" />
 
+        <service
+            android:name=".kit.PairingService"
+            android:exported="false" />
+
 '''
 s = s.replace(terminal, kit + terminal)
 m.write_text(s)
