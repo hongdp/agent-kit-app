@@ -3,6 +3,11 @@
 What each release of Agent Kit adds on top of Termux. The newest is first. The release
 workflow takes the notes of a release from the section named after its version.
 
+## Unreleased
+
+- Antigravity CLI no longer leaves a `dbus-daemon` process behind each time it is
+  started: the app ends it when that run of Antigravity has ended.
+
 ## 0.1.0
 
 - First screen in place of the terminal: a card for each agent (Claude Code,

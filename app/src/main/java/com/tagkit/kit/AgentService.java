@@ -33,6 +33,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Keeps the agents reachable from the user's other devices: runs "claude remote-control",
@@ -191,6 +192,8 @@ public final class AgentService extends Service {
         long pairingRequestedAt;
         String pairingCode;
         String pairingError;
+        /** The session buses there were before this agent was started, if it leaves one behind. */
+        @Nullable Set<Integer> busesBefore;
 
         Run(Agent agent) {
             this.agent = agent;
@@ -236,6 +239,7 @@ public final class AgentService extends Service {
             }
             failures = now - startedAt < SOON_MS ? failures + 1 : 1;
             session = null;
+            endBuses();
             pairingPending = false;
             pairingCode = null;
             if (failures >= GIVE_UP_AFTER) {
@@ -252,10 +256,14 @@ public final class AgentService extends Service {
             TermuxSession existing = mTerminal.getTermuxSessionForShellName(name);
             if (existing != null && existing.getTerminalSession().isRunning()) {
                 session = existing.getTerminalSession();
+                // Whichever bus it had started is not known any more; that one stays.
+                busesBefore = null;
             } else {
+                busesBefore = agent.leavesSessionBus() ? SessionBuses.running() : null;
                 TermuxSession created = mTerminal.createTermuxSession(TermuxConstants.TERMUX_BIN_PREFIX_DIR_PATH + "/env",
                     command(agent), null, AgentProject.folder().getPath(), false, name);
                 if (created == null) {
+                    busesBefore = null;
                     failures++;
                     state = failures >= GIVE_UP_AFTER ? State.GAVE_UP : State.RESTARTING;
                     restartAt = now + AgentOutput.restartDelayMs(failures);
@@ -278,6 +286,12 @@ public final class AgentService extends Service {
         void end() {
             if (session != null) session.finishIfRunning();
             session = null;
+            endBuses();
+        }
+
+        private void endBuses() {
+            if (busesBefore != null) SessionBuses.endStartedSince(busesBefore);
+            busesBefore = null;
         }
     }
 
