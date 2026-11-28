@@ -7,10 +7,6 @@ name: Release
 # Needs four repository secrets, which only the owner can set:
 #   RELEASE_KEYSTORE_BASE64   the keystore file, base64-encoded
 #   RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD
-#
-# A release can also be built and signed on the owner's machine and published by hand
-# (see "Releasing" in fork/README.md). Publishing it creates the tag as well, which starts
-# this workflow; it then finds the release and does nothing.
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
@@ -23,22 +19,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - name: Is this version published already?
-        id: published
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            echo "::notice::$GITHUB_REF_NAME is already published; nothing to do."
-            echo "found=true" >> "$GITHUB_OUTPUT"
-          fi
       - uses: actions/setup-java@v5
-        if: steps.published.outputs.found != 'true'
         with:
           distribution: temurin
           java-version: '21'
       - name: Release notes from the changelog
-        if: steps.published.outputs.found != 'true'
         run: |
           version=${GITHUB_REF_NAME#v}
           awk -v h="## $version" '$0 == h { on = 1; next } on && /^## / { exit } on' fork/CHANGELOG.md > notes.md
@@ -47,10 +32,8 @@ jobs:
             exit 1
           fi
       - name: Test the setup code
-        if: steps.published.outputs.found != 'true'
         run: ./gradlew --no-daemon :app:testDebugUnitTest --tests 'com.tagkit.kit.*'
       - name: Build the signed release APKs
-        if: steps.published.outputs.found != 'true'
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           TAGKIT_RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
@@ -67,7 +50,6 @@ jobs:
           ./gradlew --no-daemon assembleRelease -PkitVersion="${GITHUB_REF_NAME#v}"
           rm -f "$RUNNER_TEMP/release.jks"
       - name: Publish
-        if: steps.published.outputs.found != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
