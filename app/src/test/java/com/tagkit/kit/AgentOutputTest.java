@@ -1,0 +1,53 @@
+package com.tagkit.kit;
+
+import org.junit.Assert;
+import org.junit.Test;
+
+public class AgentOutputTest {
+
+    private static final String FOLDER = "/data/data/com.tagkit/files/home/projects/phone";
+
+    /** What "claude remote-control" 2.1.332 prints in a folder it has not been told to trust. */
+    private static final String TRUST_QUESTION =
+        "Remote Control starts Claude Code sessions in this folder, driven from your other devices:\n" +
+        "  " + FOLDER + "\n" +
+        "Quick safety check: is this a project you created or one you trust? Sessions started here can read, edit, and execute files\n" +
+        "Security guide: https://code.claude.com/docs/en/security\n" +
+        "Trust " + FOLDER + "? [y/N] \n";
+
+    @Test
+    public void seesTheQuestionAboutTheProjectFolder() {
+        Assert.assertTrue(AgentOutput.asksToTrust(TRUST_QUESTION, FOLDER));
+    }
+
+    @Test
+    public void aQuestionAboutAnotherFolderIsNotAnswered() {
+        Assert.assertFalse(AgentOutput.asksToTrust(TRUST_QUESTION.replace("projects/phone? [y/N]", "projects/other? [y/N]"), FOLDER));
+        Assert.assertFalse(AgentOutput.asksToTrust("Trust " + FOLDER + "/sub? [y/N]", FOLDER));
+        Assert.assertFalse(AgentOutput.asksToTrust("", FOLDER));
+    }
+
+    @Test
+    public void findsTheLinkForTheBrowser() {
+        Assert.assertEquals("https://antigravity.google.com/r/a1B2-c3",
+            AgentOutput.browserLink("Remote control ready\n  https://antigravity.google.com/r/a1B2-c3\n"));
+        Assert.assertNull(AgentOutput.browserLink("See https://antigravity.google/docs for help\n"));
+        Assert.assertNull(AgentOutput.browserLink(TRUST_QUESTION));
+    }
+
+    @Test
+    public void lastLinesSkipBlankOnes() {
+        Assert.assertEquals("two\nthree", AgentOutput.lastLines("one\n\n  two  \n\nthree\n\n", 2));
+        Assert.assertEquals("", AgentOutput.lastLines("\n\n", 3));
+    }
+
+    @Test
+    public void restartsBackOffAndStopGrowing() {
+        Assert.assertEquals(5_000, AgentOutput.restartDelayMs(1));
+        Assert.assertEquals(15_000, AgentOutput.restartDelayMs(2));
+        Assert.assertEquals(45_000, AgentOutput.restartDelayMs(3));
+        Assert.assertEquals(135_000, AgentOutput.restartDelayMs(4));
+        Assert.assertEquals(135_000, AgentOutput.restartDelayMs(40));
+    }
+
+}

@@ -12,6 +12,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.format.Formatter;
 import android.view.LayoutInflater;
@@ -78,7 +79,8 @@ public final class KitActivity extends AppCompatActivity {
         @Override
         public void run() {
             // A sign-in has no change counter to wait for: its state is on a terminal's screen.
-            refresh(SignIn.current() != null || AdbLink.get().version() != mDrawnAdbVersion);
+            refresh(SignIn.current() != null || AdbLink.get().version() != mDrawnAdbVersion
+                || AgentService.version() != mDrawnAgentsVersion);
             mHandler.postDelayed(this, REFRESH_INTERVAL_MS);
         }
     };
@@ -92,7 +94,7 @@ public final class KitActivity extends AppCompatActivity {
     private View mHome, mWaiting, mProgress, mSignIn, mAdb;
     /** Whether the user has opened the pairing page, and whether it has started a pairing since. */
     private boolean mAdbPageOpen, mAdbPairingStarted;
-    private long mDrawnAdbVersion = -1;
+    private long mDrawnAdbVersion = -1, mDrawnAgentsVersion = -1;
     private boolean mResumed;
     /** The terminal service, bound when the first sign-in is started. */
     private TermuxService mTerminalService;
@@ -159,6 +161,29 @@ public final class KitActivity extends AppCompatActivity {
             refresh(true);
         });
         followLog();
+
+        findViewById(R.id.kit_agents_toggle).setOnClickListener(v -> {
+            if (AgentService.enabled(this)) AgentService.stop(this); else AgentService.start(this);
+            refresh(true);
+        });
+        CheckBox agy = findViewById(R.id.kit_agents_agy);
+        agy.setChecked(AgentService.includesAgy(this));
+        agy.setOnClickListener(v -> {
+            AgentService.setIncludesAgy(this, agy.isChecked());
+            // The service decides which agents to run when it starts.
+            if (AgentService.enabled(this)) {
+                AgentService.stop(this);
+                AgentService.start(this);
+            }
+            refresh(true);
+        });
+        findViewById(R.id.kit_agents_link).setOnClickListener(v -> {
+            for (AgentService.Status status : AgentService.statuses()) {
+                if (status.link != null) openPage(status.link);
+            }
+        });
+        findViewById(R.id.kit_agents_battery_allow).setOnClickListener(v -> openSettings(
+            new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))));
 
         View.OnClickListener checkAdb = v -> {
             mAdbPageOpen = true;
@@ -272,6 +297,7 @@ public final class KitActivity extends AppCompatActivity {
         Snapshot s = state.snapshot();
         mDrawnVersion = s.version;
         mDrawnAdbVersion = AdbLink.get().version();
+        mDrawnAgentsVersion = AgentService.version();
 
         boolean waiting = s.phase == Phase.WAITING || s.phase == Phase.RECEIVING;
         // A sign-in can only be started from home, so it is what home gives way to.
@@ -339,6 +365,8 @@ public final class KitActivity extends AppCompatActivity {
                 : R.string.kit_adb_row_disconnected);
         findViewById(R.id.kit_adb_row_set_up).setVisibility(
             link == AdbLink.Phase.CONNECTED || link == AdbLink.Phase.CHECKING || link == AdbLink.Phase.UNKNOWN ? View.GONE : View.VISIBLE);
+
+        drawAgents();
 
         // There is something to import only if Termux is on this phone.
         boolean hasTermux = getPackageManager().getLaunchIntentForPackage(TERMUX_PACKAGE) != null;
@@ -429,6 +457,59 @@ public final class KitActivity extends AppCompatActivity {
         findViewById(R.id.kit_sign_in_retry).setVisibility(state == SignIn.State.FAILED ? View.VISIBLE : View.GONE);
         findViewById(R.id.kit_sign_in_terminal).setVisibility(going ? View.VISIBLE : View.GONE);
         findViewById(R.id.kit_sign_in_cancel).setVisibility(state == SignIn.State.SUCCEEDED ? View.GONE : View.VISIBLE);
+    }
+
+    /** The remote-control block on the first screen: the switch, and how the agents are doing. */
+    private void drawAgents() {
+        boolean possible = mBootstrapReady && Agent.CLAUDE.installed();
+        findViewById(R.id.kit_agents_block).setVisibility(possible ? View.VISIBLE : View.GONE);
+        if (!possible) return;
+
+        boolean on = AgentService.enabled(this);
+        boolean signedIn = Agent.CLAUDE.signedIn();
+        ((TextView) findViewById(R.id.kit_agents_text)).setText(
+            on ? R.string.kit_agents_on : signedIn ? R.string.kit_agents_off : R.string.kit_agents_need_sign_in);
+        TextView toggle = findViewById(R.id.kit_agents_toggle);
+        toggle.setText(on ? R.string.kit_action_agents_stop : R.string.kit_action_agents_start);
+        toggle.setVisibility(on || signedIn ? View.VISIBLE : View.GONE);
+        findViewById(R.id.kit_agents_agy).setVisibility(Agent.AGY.installed() && Agent.AGY.signedIn() ? View.VISIBLE : View.GONE);
+
+        StringBuilder lines = new StringBuilder(), said = new StringBuilder();
+        Agent linked = null;
+        if (on) {
+            for (AgentService.Status status : AgentService.statuses()) {
+                int state;
+                switch (status.state) {
+                    case RUNNING: state = R.string.kit_agents_running; break;
+                    case RESTARTING: state = R.string.kit_agents_restarting; break;
+                    case GAVE_UP: state = R.string.kit_agents_gave_up; break;
+                    default: state = R.string.kit_agents_starting; break;
+                }
+                if (lines.length() > 0) lines.append('\n');
+                lines.append(getString(R.string.kit_agents_line, getString(status.agent.title), getString(state)));
+                if (!status.said.isEmpty()) {
+                    if (said.length() > 0) said.append("\n\n");
+                    said.append(status.said);
+                }
+                if (status.link != null) linked = status.agent;
+            }
+        }
+        TextView statusView = findViewById(R.id.kit_agents_status);
+        statusView.setVisibility(lines.length() > 0 ? View.VISIBLE : View.GONE);
+        statusView.setText(lines);
+        // What is on the agents' terminals: who is connected, or why one keeps ending.
+        TextView saidView = findViewById(R.id.kit_agents_said);
+        saidView.setVisibility(said.length() > 0 ? View.VISIBLE : View.GONE);
+        if (!said.toString().contentEquals(saidView.getText())) saidView.setText(said);
+        TextView link = findViewById(R.id.kit_agents_link);
+        link.setVisibility(linked != null ? View.VISIBLE : View.GONE);
+        if (linked != null) link.setText(getString(R.string.kit_action_agents_link, getString(linked.title)));
+
+        // Android stops apps in the background unless they are exempt from battery
+        // restrictions; a service that is meant to stay needs the exemption.
+        boolean exempt = Build.VERSION.SDK_INT < Build.VERSION_CODES.M
+            || ((PowerManager) getSystemService(POWER_SERVICE)).isIgnoringBatteryOptimizations(getPackageName());
+        findViewById(R.id.kit_agents_battery).setVisibility(on && !exempt ? View.VISIBLE : View.GONE);
     }
 
     /**

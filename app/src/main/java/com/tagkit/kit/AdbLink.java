@@ -56,6 +56,7 @@ final class AdbLink {
     private final ExecutorService mWorker = Executors.newSingleThreadExecutor(r -> new Thread(r, "adb-link"));
 
     private Phase mPhase = Phase.UNKNOWN;
+    private boolean mChecking;
     private String mProblem;
     private long mVersion;
     private Runnable mObserver;
@@ -100,13 +101,19 @@ final class AdbLink {
      * with the port wireless debugging uses now. Does nothing while a pairing is going on.
      */
     void check(Context context) {
-        if (pairing() || mPhase == Phase.CHECKING || !Adb.installed()) return;
+        if (pairing() || mChecking || !Adb.installed()) return;
         Context app = context.getApplicationContext();
-        set(Phase.CHECKING, null);
+        mChecking = true;
+        // A connection that was there a moment ago is shown as there until it is known
+        // to be gone; the agent service checks every half minute.
+        if (mPhase != Phase.CONNECTED) set(Phase.CHECKING, null);
         mWorker.execute(() -> {
             String problem = connect(app, FIND_CONNECTION_MS);
             mMain.post(() -> {
-                if (mPhase == Phase.CHECKING) set(problem == null ? Phase.CONNECTED : Phase.DISCONNECTED, problem);
+                mChecking = false;
+                if (pairing()) return;
+                Phase phase = problem == null ? Phase.CONNECTED : Phase.DISCONNECTED;
+                if (phase != mPhase || phase == Phase.DISCONNECTED) set(phase, problem);
             });
         });
     }

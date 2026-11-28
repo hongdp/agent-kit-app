@@ -73,6 +73,26 @@
     <string name="kit_adb_row_checking">Checking the connection to this phone…</string>
     <string name="kit_action_adb_set_up">Set up</string>
 
+    <string name="kit_agents_off">Remote control is off.</string>
+    <string name="kit_agents_on">Remote control is on.</string>
+    <string name="kit_agents_need_sign_in">Remote control needs Claude Code to be signed in.</string>
+    <string name="kit_action_agents_start">Turn on</string>
+    <string name="kit_action_agents_stop">Turn off</string>
+    <string name="kit_agents_about">While it is on, this phone can be chosen in the Claude app under Code, also after a restart. Sessions run in auto mode: Claude Code runs what it judges safe and asks about the rest. The phone stays awake enough to answer, which uses battery.</string>
+    <string name="kit_agents_agy">Also keep Antigravity CLI reachable from a browser</string>
+    <!-- Agent name, then one of the states below -->
+    <string name="kit_agents_line">%1$s: %2$s</string>
+    <string name="kit_agents_starting">starting</string>
+    <string name="kit_agents_running">running</string>
+    <string name="kit_agents_restarting">ended, starting again</string>
+    <string name="kit_agents_gave_up">keeps ending right after it starts; not tried again until remote control is turned off and on</string>
+    <string name="kit_action_agents_link">Open %1$s in the browser</string>
+    <string name="kit_agents_battery">Android may stop this app in the background. Allow it to run without battery restrictions.</string>
+    <string name="kit_action_agents_battery">Allow</string>
+    <string name="kit_agents_notification_channel">Remote control</string>
+    <string name="kit_agents_notification_title">Remote control is on</string>
+    <string name="kit_agents_notification_text">Agents on this phone can be reached from your other devices.</string>
+
     <string name="kit_adb_title">Let agents operate this phone</string>
     <string name="kit_adb_about">Agents tap, type and read the screen through Android\'s wireless debugging. It has to be paired with this app once.</string>
     <string name="kit_adb_step_developer">Turn on Developer options first: in About phone, tap “Build number” seven times.</string>
