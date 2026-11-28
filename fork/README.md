@@ -269,11 +269,11 @@ the clipboard cleared. Not checked: the commands called by an agent in a session
 
 ## Releasing
 
-Everything for a release is in place except what only the owner can supply: the key
-and the first version number.
+A release is made by a workflow when a version tag is pushed. The first one, 0.1.0, was
+made on 2026-11-28.
 
 - **Version.** `kitVersion` in `gradle.properties` is Agent Kit's own version
-  (`0.0.0`: no release yet). The app's `versionName` is Termux's with it behind,
+  (the latest release, which is also what a build from source calls itself). The app's `versionName` is Termux's with it behind,
   `0.118.0+kit.0.1.0`, because packages read `versionName` as `TERMUX_VERSION` and
   compare it; `versionCode` is `118 * 1000000 + major * 10000 + minor * 100 + patch`,
   so it grows with either. `BuildConfig.KIT_VERSION` is what the app shows and
@@ -281,7 +281,9 @@ and the first version number.
 - **Key.** The release build is signed with the keystore named by
   `TAGKIT_RELEASE_STORE_FILE`, with `TAGKIT_RELEASE_STORE_PASSWORD`,
   `TAGKIT_RELEASE_KEY_ALIAS` and `TAGKIT_RELEASE_KEY_PASSWORD`. Without them
-  `assembleRelease` leaves the APKs unsigned. The key is never in the repository.
+  `assembleRelease` leaves the APKs unsigned. The key is never in the repository: the
+  owner keeps the keystore, and the workflow gets it from four repository secrets, which
+  can be written but not read back.
 - **Workflow.** Pushing a tag like `v0.1.0` runs `.github/workflows/release.yml`: it
   runs the tests, builds the release APKs with the version from the tag, signs them
   with the keystore from four repository secrets (named at the top of the file), and
@@ -291,12 +293,12 @@ and the first version number.
 - **Update check.** GitHub releases do not update by themselves. `UpdateCheck.java`
   asks GitHub for the latest release once a day while the first screen is open; if it
   is newer, the screen says so with a button to the release's page. Nothing is
-  downloaded or installed by the app. As long as there is no release the request
-  fails and nothing is shown.
+  downloaded or installed by the app. If the request fails, nothing is shown.
 
-To make the first release: create a keystore and keep it safe (an app can only ever be
-updated by APKs signed with the same key); add the four secrets; rename "Unreleased"
-in `fork/CHANGELOG.md` to the version; push the tag.
+To make a release: put a section named after the new version at the top of
+`fork/CHANGELOG.md`, set `kitVersion` in `gradle.properties` and in `fork/wire-kit.py` to
+it, merge that, and push the tag `v<version>` on the merged commit. The keystore must not
+be lost: an app can only ever be updated by APKs signed with the same key.
 Installing a release over a debug build does not work, and the other way round
 neither: they are signed with different keys, and Android then wants the app
 uninstalled first, which deletes its data. Move data with "Import from Termux" or the
@@ -306,9 +308,12 @@ Checked: `assembleRelease` builds with code shrinking on; without the key variab
 the APK is unsigned, with them (the test key) it is signed; `-PkitVersion=0.1.0` gives
 `0.118.0+kit.0.1.0` and code 118000100. The release build signed with the test key was
 installed on the phone over the debug build: the service came back with both agents
-and nothing crashed; its screen was not looked at, the phone had locked. Not checked:
-the release workflow itself, which needs the secrets and a tag, and the update check
-against a real release.
+and nothing crashed; its screen was not looked at, the phone had locked. The release
+workflow made 0.1.0 on its first run; both APKs were then downloaded from the release
+page and are signed with the release key, with version `0.118.0+kit.0.1.0` and code
+118000100. Not checked: installing an APK from the release page on a phone (the test
+phone has the debug build with the owner's data, which a release cannot replace), and
+the update check against a real release.
 
 ## Found along the way
 

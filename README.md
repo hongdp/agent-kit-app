@@ -12,8 +12,10 @@ card for each agent (install, sign in, remote control) instead of a terminal. Se
 [fork/README.md](fork/README.md) for how it works and what has been verified. Licensed
 under GPL-3.0-only, like Termux; see [LICENSE.md](LICENSE.md).
 
-Status: there is no APK release yet. To try it, build it from source; see
-[Developing](fork/README.md#developing).
+**Download:** the APK is on the [releases page](https://github.com/hongdp/agent-kit-app/releases/latest).
+Take the `arm64-v8a` file unless you know the phone needs another one; `universal` runs
+on every phone and is larger. So far the app has been tested on one phone, a Pixel 10 Pro
+Fold with Android 17. To build it yourself, see [Developing](fork/README.md#developing).
 
 Companion guides and scripts: [termux-agent-kit](https://github.com/hongdp/termux-agent-kit).
 
