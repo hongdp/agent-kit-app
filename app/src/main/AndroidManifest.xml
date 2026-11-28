@@ -57,6 +57,7 @@
             android:label="@string/application_name"
             android:resizeableActivity="true"
             android:theme="@style/Theme.Kit"
+            android:windowSoftInputMode="adjustResize"
             tools:targetApi="n">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
