@@ -28,7 +28,7 @@ final class AgentActions {
     @Nullable
     static String uninstall(Agent agent) {
         try {
-            for (File file : agent.programFiles()) delete(file, file.getCanonicalFile().getParentFile());
+            for (File file : agent.programFiles()) delete(file);
         } catch (IOException e) {
             return e.getMessage();
         }
@@ -54,27 +54,18 @@ final class AgentActions {
     }
 
     /**
-     * Deletes a file or a folder with everything in it. Never follows a link out of the
-     * folder it was asked to work in: a link is removed, not what it points to.
+     * Deletes a file or a folder with everything in it. It never follows a link: deleting
+     * is tried first, which removes a link itself wherever it points, as well as a file
+     * or an empty folder. Only what is left after that, a folder with something in it,
+     * is gone into.
      */
-    private static void delete(File file, File within) throws IOException {
-        if (!file.exists() && !isLink(file)) return;
-        if (file.isDirectory() && !isLink(file)) {
-            if (!file.getCanonicalPath().startsWith(within.getCanonicalPath() + File.separator)) {
-                throw new IOException(file + " leads out of " + within);
-            }
-            File[] children = file.listFiles();
-            if (children != null) {
-                for (File child : children) delete(child, within);
-            }
+    static void delete(File file) throws IOException {
+        if (file.delete() || !file.exists()) return;
+        File[] children = file.listFiles();
+        if (children != null) {
+            for (File child : children) delete(child);
         }
         if (!file.delete()) throw new IOException("cannot remove " + file);
-    }
-
-    private static boolean isLink(File file) throws IOException {
-        File parent = file.getParentFile();
-        File inCanonicalParent = parent == null ? file : new File(parent.getCanonicalFile(), file.getName());
-        return !inCanonicalParent.getCanonicalFile().equals(inCanonicalParent.getAbsoluteFile());
     }
 
 }
