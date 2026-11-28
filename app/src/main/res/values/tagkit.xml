@@ -44,8 +44,7 @@
     </style>
 
 
-    <string name="kit_intro">Run AI coding agents on this phone and let them operate it. Choose what to install; you can add the other one later.</string>
-    <string name="kit_intro_installed">Agents on this phone:</string>
+    <string name="kit_intro">Run AI coding agents on this phone and let them operate it.</string>
     <string name="kit_preparing">Unpacking the base system…</string>
 
     <string name="kit_agent_claude">Claude Code</string>
@@ -57,6 +56,15 @@
     <string name="kit_agent_unsupported">Needs a phone with a 64-bit ARM processor.</string>
 
     <string name="kit_action_install">Install</string>
+    <string name="kit_action_uninstall">Uninstall</string>
+    <string name="kit_confirm_uninstall">Uninstall %1$s? Its settings, history and sign-in stay on this phone.</string>
+    <string name="kit_action_sign_out">Sign out</string>
+    <string name="kit_confirm_sign_out">Sign %1$s out on this phone?</string>
+    <string name="kit_action_remote_on">Remote on</string>
+    <string name="kit_action_remote_off">Remote off</string>
+    <!-- The first word of the agent's name: "Open Claude app" -->
+    <string name="kit_action_open_app">Open %1$s app</string>
+    <string name="kit_action_open_web">Open web page</string>
     <string name="kit_action_import">Import from Termux</string>
     <string name="kit_import_about">Already set up in Termux on this phone? Bring over your files, sign-ins and packages. Nothing in Termux is changed.</string>
     <string name="kit_action_terminal">Open terminal</string>
@@ -66,27 +74,20 @@
     <!-- Installed state, then signed-in state -->
     <string name="kit_agent_status">%1$s. %2$s.</string>
     <string name="kit_action_sign_in">Sign in</string>
-    <string name="kit_action_sign_in_again">Sign in again</string>
 
     <string name="kit_adb_row_connected">Agents can operate this phone.</string>
     <string name="kit_adb_row_disconnected">Agents cannot operate this phone yet.</string>
     <string name="kit_adb_row_checking">Checking the connection to this phone…</string>
     <string name="kit_action_adb_set_up">Set up</string>
 
-    <string name="kit_agents_off">Remote control is off.</string>
-    <string name="kit_agents_on">Remote control is on.</string>
-    <string name="kit_agents_need_sign_in">Remote control needs Claude Code to be signed in.</string>
-    <string name="kit_action_agents_start">Turn on</string>
     <string name="kit_action_agents_stop">Turn off</string>
-    <string name="kit_agents_about">While it is on, this phone can be chosen in the Claude app under Code, also after a restart. Sessions run in auto mode: Claude Code runs what it judges safe and asks about the rest. The phone stays awake enough to answer, which uses battery.</string>
-    <string name="kit_agents_agy">Also keep Antigravity CLI reachable from a browser</string>
-    <!-- Agent name, then one of the states below -->
-    <string name="kit_agents_line">%1$s: %2$s</string>
+    <string name="kit_agents_about">While an agent\'s remote control is on, it can be reached from your other devices, also after a restart of this phone: Claude Code in the Claude app under Code, Antigravity CLI on its web page. Claude Code sessions run in auto mode: it runs what it judges safe and asks about the rest. The phone stays awake enough to answer, which uses battery.</string>
+    <!-- One of the states below -->
+    <string name="kit_agents_line">Remote control: %1$s</string>
     <string name="kit_agents_starting">starting</string>
     <string name="kit_agents_running">running</string>
     <string name="kit_agents_restarting">ended, starting again</string>
     <string name="kit_agents_gave_up">keeps ending right after it starts; not tried again until remote control is turned off and on</string>
-    <string name="kit_action_agents_link">Open %1$s in the browser</string>
     <string name="kit_agents_battery">Android may stop this app in the background. Allow it to run without battery restrictions.</string>
     <string name="kit_action_agents_battery">Allow</string>
     <string name="kit_agents_notification_channel">Remote control</string>

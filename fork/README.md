@@ -32,8 +32,19 @@ The technique is from hacksynth/termagent (GPL-3.0).
 
 ## The setup screen
 
-The launcher opens `KitActivity` (package `com.tagkit.kit`), not the terminal. It
-installs the agents or imports from Termux, and has a button into the terminal.
+The launcher opens `KitActivity` (package `com.tagkit.kit`), not the terminal. Its
+first screen has a card for each agent with one line on its state and four buttons,
+each of which does what is missing or undoes what is there:
+
+| Button | |
+| --- | --- |
+| Install / Uninstall | Uninstalling removes the program (`Agent.programFiles()`); settings, history and the sign-in stay. It asks first. |
+| Sign in / Sign out | See "Signing in". Signing out runs `claude auth logout`; Antigravity has no such command, so its credentials file is removed. It asks first. |
+| Remote on / Remote off | See "Remote control". One switch per agent. |
+| Open Claude app / Open web page | Where the user talks to the agent: the Claude app if it is on the phone; else the page the agent's remote control named for this phone; else its general page. |
+
+Under the cards: whether agents can operate the phone ("Connecting adb to the phone"),
+"Import from Termux", and the button into the terminal.
 
 - `SetupService` is a foreground service that runs the scripts in `fork/assets/tagkit`
   one step at a time (`setup.sh base`, `tools`, `claude`, `agy`; `import.sh --finish`)
@@ -144,10 +155,10 @@ already paired. The output formats in `AdbOutputTest` are what this adb printed 
 
 ## Remote control
 
-"Remote control is on" on the first screen means `AgentService.java` is keeping
-`claude remote-control` running, and `agy --remote-control` too if the box is ticked,
-so that the phone can be chosen in the Claude app under Code (or driven from the web
-page Antigravity names).
+"Remote on" on an agent's card has `AgentService.java` keep that agent's remote
+control running: `claude remote-control`, so that the phone can be chosen in the Claude
+app under Code, or `agy --remote-control`, which names a web page to drive it from.
+The service runs while any agent's switch is on.
 
 - Each agent runs in an ordinary terminal session named `agent-claude` or `agent-agy`,
   in `~/projects/phone`. The service looks at the sessions every two seconds. An agent
@@ -164,10 +175,9 @@ page Antigravity names).
   remote-control` with "Trust <folder>? [y/N]", Antigravity with a menu, "Do you trust
   the contents of this project?", on which yes is selected. The service answers yes:
   the folder and what is in it are the app's, and the user turned remote control on.
-- Turning remote control on while it is on makes the agents match what is wanted now;
-  that is how ticking the Antigravity box takes effect. (Stopping and starting the
-  service in one go loses the start: a service that stops itself is destroyed with
-  its queued start.)
+- Started while it runs, the service makes its agents match the switches; that is how
+  a second agent's switch takes effect. (Stopping and starting the service in one go
+  loses the start: a service that stops itself is destroyed with its queued start.)
 - The sessions are not login shells, so the service gives them what a login adds:
   the adb server port 5038, `~/.local/bin` on the path, and termux-exec.
 - It is a foreground service with a wake lock and a Wi-Fi lock, so the phone answers
@@ -186,12 +196,14 @@ for; until the owner decides, the first screen just says that agents cannot oper
 the phone.
 
 Checked on the phone (2026-11-27): turning it on creates the folder and starts
-`claude remote-control`, which reports "Connected" with the phone's model; with the
-box ticked Antigravity runs too, gets past its question and shows its address, with a
-button for it; an agent whose process is ended is back within ten seconds; after an
-update of the app the service and both agents come back by themselves; turning it off
-ends both. Not checked: a restart of the phone, the battery exemption button, and an
-agent actually operating the phone from a session started in the Claude app.
+`claude remote-control`, which reports "Connected" with the phone's model; Antigravity
+gets past its question and shows its address; an agent whose process is ended is back
+within ten seconds; after an update of the app the service and both agents come back
+by themselves; turning it off ends them. With the cards, both agents were seen
+running with their switches on after an update. Not checked: a restart of the phone,
+the battery exemption button, an agent actually operating the phone from a session
+started in the Claude app, and, on the cards, Uninstall, Sign out and Install, which
+were built after the tests above and have only been looked at, not pressed.
 
 ## The built-in API
 

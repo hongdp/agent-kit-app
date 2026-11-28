@@ -36,9 +36,9 @@ import java.util.List;
 
 /**
  * Keeps the agents reachable from the user's other devices: runs "claude remote-control"
- * (and, if the user wants, "agy --remote-control") in the phone project folder, starts
- * them again when they end, and comes back after the app was killed or the phone
- * restarted.
+ * and "agy --remote-control", whichever the user has switched on, in the phone project
+ * folder, starts them again when they end, and comes back after the app was killed or the
+ * phone restarted.
  *
  * Each agent runs in an ordinary terminal session, as a sign-in does, so the terminal
  * shows it as it is. This service is the part that stays: it watches the sessions,
@@ -65,7 +65,7 @@ public final class AgentService extends Service {
         final State state;
         /** The end of what is on the agent's terminal. */
         final String said;
-        /** Where a browser can drive the agent, if it gave an address. */
+        /** Where the agent's sessions on this phone are reached from elsewhere, if it gave an address. */
         @Nullable final String link;
 
         Status(Agent agent, State state, String said, @Nullable String link) {
@@ -82,9 +82,8 @@ public final class AgentService extends Service {
     private static final String ACTION_STOP = "com.tagkit.kit.action.AGENTS_STOP";
 
     private static final String PREFERENCES = "tagkit_agents";
-    /** Whether the user has turned remote control on. It is what a restart goes by. */
-    private static final String PREFERENCE_ENABLED = "enabled";
-    private static final String PREFERENCE_AGY = "agy";
+    /** Plus an agent's name: whether the user has turned its remote control on. A restart goes by these. */
+    private static final String PREFERENCE_ENABLED = "enabled_";
 
     private static final String NOTIFICATION_CHANNEL_ID = "tagkit_agents";
     private static final int NOTIFICATION_ID = 1344;
@@ -105,39 +104,38 @@ public final class AgentService extends Service {
     private static long sVersion;
     private static boolean sRunning;
 
-    static boolean enabled(Context context) {
-        return preferences(context).getBoolean(PREFERENCE_ENABLED, false);
+    /** Whether the user has turned this agent's remote control on. */
+    static boolean enabled(Context context, Agent agent) {
+        return preferences(context).getBoolean(PREFERENCE_ENABLED + agent.name(), false);
     }
 
-    /** Whether Antigravity CLI is to be kept running as well as Claude Code. */
-    static boolean includesAgy(Context context) {
-        return preferences(context).getBoolean(PREFERENCE_AGY, false);
-    }
-
-    static void setIncludesAgy(Context context, boolean include) {
-        preferences(context).edit().putBoolean(PREFERENCE_AGY, include).apply();
+    static boolean anyEnabled(Context context) {
+        for (Agent agent : Agent.values()) {
+            if (enabled(context, agent)) return true;
+        }
+        return false;
     }
 
     /**
-     * Turns remote control on, now and after every restart, until {@link #stop}. Called
-     * while it is on, it makes the agents that run match what is wanted now.
+     * Turns an agent's remote control on or off, now and after every restart. The service
+     * runs while any agent's is on, and looks after exactly those.
      */
-    static void start(Context context) {
-        preferences(context).edit().putBoolean(PREFERENCE_ENABLED, true).apply();
-        ContextCompat.startForegroundService(context, new Intent(context, AgentService.class).setAction(ACTION_START));
-    }
-
-    static void stop(Context context) {
-        preferences(context).edit().putBoolean(PREFERENCE_ENABLED, false).apply();
-        if (sRunning) context.startService(new Intent(context, AgentService.class).setAction(ACTION_STOP));
+    static void setEnabled(Context context, Agent agent, boolean on) {
+        preferences(context).edit().putBoolean(PREFERENCE_ENABLED + agent.name(), on).apply();
+        if (anyEnabled(context)) {
+            // Started while it runs, the service makes its agents match the switches.
+            ContextCompat.startForegroundService(context, new Intent(context, AgentService.class).setAction(ACTION_START));
+        } else if (sRunning) {
+            context.startService(new Intent(context, AgentService.class).setAction(ACTION_STOP));
+        }
     }
 
     /**
-     * Starts the service if remote control is on and the service is not there: after a
+     * Starts the service if a remote control is on and the service is not there: after a
      * boot, after an update of the app, and whenever the screen finds it missing.
      */
     static void resume(Context context) {
-        if (enabled(context) && !sRunning) ContextCompat.startForegroundService(context, new Intent(context, AgentService.class).setAction(ACTION_START));
+        if (anyEnabled(context) && !sRunning) ContextCompat.startForegroundService(context, new Intent(context, AgentService.class).setAction(ACTION_START));
     }
 
     /** Whether the service is alive in this process. Main thread. */
@@ -192,7 +190,7 @@ public final class AgentService extends Service {
                     trustAnswered = true;
                 }
                 said = AgentOutput.lastLines(screen, SAID_LINES);
-                link = AgentOutput.browserLink(screen);
+                link = AgentOutput.remoteLink(screen, agent.remoteLink);
             }
             if (session.isRunning()) {
                 state = State.RUNNING;
@@ -286,7 +284,7 @@ public final class AgentService extends Service {
             getString(R.string.kit_agents_notification_channel), NotificationManager.IMPORTANCE_LOW);
         startForeground(NOTIFICATION_ID, buildNotification());
 
-        if (ACTION_STOP.equals(action) || !enabled(this)) {
+        if (ACTION_STOP.equals(action) || !anyEnabled(this)) {
             shutDown();
             return START_NOT_STICKY;
         }
@@ -354,13 +352,13 @@ public final class AgentService extends Service {
     }
 
     /**
-     * Makes the agents that are kept running match what is wanted now: Claude Code, and
-     * Antigravity CLI if the user ticked it; each only if it is installed and signed in.
+     * Makes the agents that are kept running match the switches; an agent only if it is
+     * installed and signed in.
      */
     private void syncRuns() {
         if (mTerminal == null) return;
         for (Agent agent : Agent.values()) {
-            boolean wanted = (agent == Agent.CLAUDE || includesAgy(this)) && agent.installed() && agent.signedIn();
+            boolean wanted = enabled(this, agent) && agent.installed() && agent.signedIn();
             Run existing = null;
             for (Run run : mRuns) {
                 if (run.agent == agent) existing = run;
