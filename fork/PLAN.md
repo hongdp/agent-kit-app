@@ -53,7 +53,10 @@ Built, partly tested (2026-11-27): sign-in from the first screen, step 2. README
 Built, not tested on the phone (2026-11-27): pairing and connecting adb, step 3.
 README.md, "Connecting adb to the phone".
 
-Not started: steps 4 to 6.
+Built, not tested on the phone (2026-11-27): the agent service, step 4. README.md,
+"Remote control".
+
+Not started: steps 5 and 6.
 
 ## What to build next, in order
 
@@ -91,7 +94,12 @@ Not started: steps 4 to 6.
    finds the pairing and connect ports with Android's `NsdManager`
    (`_adb-tls-pairing._tcp`, `_adb-tls-connect._tcp`) so the user never types a port.
    Reconnect automatically when the port changes.
-4. **Agent service.** A foreground service that starts `claude remote-control` (and
+4. **Agent service.** *Built; what is left:* try it on the phone: turning it on,
+   choosing the phone in the Claude app, an agent that ends being started again, and
+   a restart of the phone. Decide whether the app may turn wireless debugging back on
+   after a restart (README.md, "Remote control").
+
+   What it was asked to do: A foreground service that starts `claude remote-control` (and
    optionally `agy --remote-control`) in a project folder containing the instruction
    file, keeps it running, and restarts it after a crash or a reboot. A status screen
    with start, stop, and what is currently connected.

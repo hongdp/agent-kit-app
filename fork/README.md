@@ -140,6 +140,48 @@ Checked on the phone: nothing on the screen yet. Checked without the screen: wit
 app in the background adb hangs, as described above. The output formats in
 `AdbOutputTest` are what this adb printed on the phone.
 
+## Remote control
+
+"Remote control is on" on the first screen means `AgentService.java` is keeping
+`claude remote-control` running, and `agy --remote-control` too if the box is ticked,
+so that the phone can be chosen in the Claude app under Code (or driven from the web
+page Antigravity names).
+
+- Each agent runs in an ordinary terminal session named `agent-claude` or `agent-agy`,
+  in `~/projects/phone`. The service looks at the sessions every two seconds. An agent
+  that ends is started again after 5 s, then 15 s, 45 s and 2 min 15 s if it keeps
+  ending within a minute of starting; after four such ends in a row it is left alone
+  until remote control is turned off and on. The end of what is on each terminal is
+  shown on the first screen: it is where the agent says who is connected or why it
+  gave up.
+- `~/projects/phone` gets `AGENTS.md` (how to operate the phone, and the rules from
+  PLAN.md), `CLAUDE.md` linking to it, and `act.sh`, from `fork/assets/tagkit/phone`.
+  A file that exists is never replaced.
+- Claude Code is started with `--permission-mode auto` and the phone's model as its
+  name. `claude remote-control` asks once, "Trust <folder>? [y/N]"; the service
+  answers yes, for that folder only: the folder and what is in it are the app's, and
+  the user turned remote control on.
+- The sessions are not login shells, so the service gives them what a login adds:
+  the adb server port 5038, `~/.local/bin` on the path, and termux-exec.
+- It is a foreground service with a wake lock and a Wi-Fi lock, so the phone answers
+  with its screen off; that costs battery. Every 30 s it has `AdbLink` check the adb
+  connection, which follows the port of wireless debugging without anyone looking.
+- "On" is a preference. `BootReceiver` starts the service again after a boot or an
+  update of the app, and the system restarts it after killing the app; a session that
+  is still there is taken over, not started twice.
+- The first screen asks for the exemption from battery restrictions if the app does
+  not have it.
+
+Not done here: after a restart of the phone, Android has wireless debugging off. The
+app could turn it back on if it were given `WRITE_SECURE_SETTINGS` through its own adb
+connection, but that is a change to the phone's security settings that nobody asked
+for; until the owner decides, the first screen just says that agents cannot operate
+the phone.
+
+Checked on the phone: nothing yet; it was locked while this was written. In
+particular not seen: what `claude remote-control` shows once it runs, and whether
+Antigravity asks anything when started in the folder for the first time.
+
 ## Found along the way
 
 - `glibc` and `openssl-glibc` ship a `conffiles` list that `dpkg-deb -b` rejects, so the
