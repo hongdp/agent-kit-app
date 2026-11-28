@@ -131,7 +131,7 @@ public final class KitActivity extends AppCompatActivity {
                 if (!agent.installed()) SetupService.install(this, Collections.singletonList(agent));
                 else confirm(getString(R.string.kit_confirm_uninstall, getString(agent.title)), R.string.kit_action_uninstall, () -> {
                     AgentService.setEnabled(this, agent, false);
-                    work(agent, () -> AgentActions.uninstall(agent));
+                    work(agent, () -> AgentActions.uninstall(getApplicationContext(), agent));
                 });
             });
             card.findViewById(R.id.kit_agent_sign_in).setOnClickListener(v -> {
@@ -146,6 +146,17 @@ public final class KitActivity extends AppCompatActivity {
                 refresh(true);
             });
             card.findViewById(R.id.kit_agent_open).setOnClickListener(v -> openClient(agent));
+            card.findViewById(R.id.kit_agent_pair).setOnClickListener(v -> {
+                AgentService.requestPairing(agent);
+                refresh(true);
+            });
+            card.findViewById(R.id.kit_agent_copy_code).setOnClickListener(v -> {
+                CharSequence code = ((TextView) card.findViewById(R.id.kit_agent_pairing_code)).getText();
+                if (code.length() > 0) {
+                    ContextCompat.getSystemService(this, ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("pairing code", code));
+                    Toast.makeText(this, R.string.kit_copied, Toast.LENGTH_SHORT).show();
+                }
+            });
             agents.addView(card);
             mAgentRows.put(agent, card);
         }
@@ -443,11 +454,22 @@ public final class KitActivity extends AppCompatActivity {
 
         TextView open = card.findViewById(R.id.kit_agent_open);
         boolean hasApp = agent.clientApp != null && getPackageManager().getLaunchIntentForPackage(agent.clientApp) != null;
-        open.setText(hasApp ? getString(R.string.kit_action_open_app, getString(agent.title).split(" ")[0]) : getString(R.string.kit_action_open_web));
+        open.setText(hasApp ? getString(R.string.kit_action_open_app, agent.clientAppName) : getString(R.string.kit_action_open_web));
 
-        // The agent's own words while its remote control is on but not simply running:
-        // that is where it says why.
-        String said = remote && status != null && status.state != AgentService.State.RUNNING ? status.said : "";
+        boolean canPair = agent.supportsPairing() && remote && status != null && status.state == AgentService.State.RUNNING;
+        TextView pair = card.findViewById(R.id.kit_agent_pair);
+        pair.setVisibility(canPair ? View.VISIBLE : View.GONE);
+        pair.setEnabled(free && canPair && !status.pairingPending);
+        pair.setText(status != null && status.pairingPending ? R.string.kit_action_pairing : R.string.kit_action_pair_device);
+
+        View pairingBox = card.findViewById(R.id.kit_agent_pairing_box);
+        boolean hasCode = canPair && status.pairingCode != null;
+        pairingBox.setVisibility(hasCode ? View.VISIBLE : View.GONE);
+        if (hasCode) ((TextView) card.findViewById(R.id.kit_agent_pairing_code)).setText(status.pairingCode);
+
+        // The agent's own words while its remote control is not simply running, or a pairing error.
+        String said = remote && status != null && status.state != AgentService.State.RUNNING ? status.said
+            : canPair && status.pairingError != null ? status.pairingError : "";
         TextView saidView = card.findViewById(R.id.kit_agent_said);
         saidView.setVisibility(said.isEmpty() ? View.GONE : View.VISIBLE);
         if (!said.contentEquals(saidView.getText())) saidView.setText(said);
@@ -552,6 +574,7 @@ public final class KitActivity extends AppCompatActivity {
         ((TextView) findViewById(R.id.kit_sign_in_status)).setText(
             state == SignIn.State.STARTING ? R.string.kit_sign_in_starting : R.string.kit_sign_in_waiting);
         findViewById(R.id.kit_sign_in_open).setEnabled(signIn.page() != null);
+        findViewById(R.id.kit_sign_in_code_group).setVisibility(signIn.agent.signInAcceptsCode() ? View.VISIBLE : View.GONE);
         // Opened once, as soon as the address is known; the button is for opening it again.
         if (going && sVisible && signIn.takePageToOpen()) openPage(signIn.page());
 

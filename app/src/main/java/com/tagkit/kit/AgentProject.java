@@ -50,7 +50,7 @@ final class AgentProject {
             if (name.endsWith(".sh") && !file.setExecutable(true)) throw new IOException("cannot make " + file + " executable");
         }
 
-        // Claude Code reads CLAUDE.md; one file to edit for both agents.
+        // Claude Code reads CLAUDE.md; Antigravity CLI and Codex CLI read AGENTS.md.
         try {
             Os.symlink("AGENTS.md", new File(folder, "CLAUDE.md").getPath());
         } catch (ErrnoException e) {

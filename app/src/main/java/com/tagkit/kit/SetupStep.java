@@ -13,6 +13,7 @@ enum SetupStep {
     TOOLS(R.string.kit_step_tools, "setup.sh", "tools"),
     CLAUDE(R.string.kit_step_claude, "setup.sh", "claude"),
     AGY(R.string.kit_step_agy, "setup.sh", "agy"),
+    CODEX(R.string.kit_step_codex, "setup.sh", "codex"),
     /** Import only: makes the received data work in this app. */
     IMPORT(R.string.kit_step_import, "import.sh", "--finish");
 

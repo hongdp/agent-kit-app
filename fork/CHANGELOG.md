@@ -6,9 +6,9 @@ workflow takes the notes of a release from the section named after its version.
 ## Unreleased
 
 - First screen in place of the terminal: a card for each agent (Claude Code,
-  Antigravity CLI) with Install / Uninstall, Sign in / Sign out, Remote on / Remote off,
-  and a button to the Claude app or the agent's web page. The terminal is one button
-  away.
+  Antigravity CLI, Codex CLI) with Install / Uninstall, Sign in / Sign out, Remote on /
+  Remote off, and a button to the Claude or ChatGPT app or the agent's web page. The
+  terminal is one button away.
 - Installing an agent from the screen, with progress, a readable reason when a step
   fails, and "Try again".
 - "Import from Termux": bring files, sign-ins and packages over with one pasted command.
@@ -16,9 +16,9 @@ workflow takes the notes of a release from the section named after its version.
 - "Agents can operate this phone": the app connects adb to the phone itself, follows
   the port of wireless debugging as it changes, and walks through pairing the first
   time, with the pairing code typed into a notification.
-- Remote control that stays on: a service keeps `claude remote-control` or
-  `agy --remote-control` running, starts it again when it ends, and comes back after a
-  restart.
+- Remote control that stays on: a service keeps `claude remote-control`,
+  `agy --remote-control`, or Codex remote control running, starts it again when it ends,
+  and comes back after a restart.
 - `termux-clipboard-set`, `termux-clipboard-get`, `termux-notification` and
   `termux-battery-status` answered by the app itself; no Termux:API app is needed.
 - Installs next to Termux and uses Termux's packages.

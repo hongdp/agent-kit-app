@@ -7,6 +7,7 @@
 #   tools    the packages the agents need to work on the phone
 #   claude   Claude Code (official linux-arm64 build on Termux's glibc)
 #   agy      Antigravity CLI (Google's installer)
+#   codex    Codex CLI (official Termux package)
 #
 # The claude step is install.sh from https://github.com/hongdp/termux-agent-kit; the
 # three files in claude/ are that repo's, with the package id replaced.
@@ -81,8 +82,25 @@ agy)
 	timeout 60 "$HOME/.local/bin/agy" --version </dev/null || fail agy
 	;;
 
+codex)
+	case "$(uname -m)" in
+		aarch64|x86_64) ;;
+		*) fail codex_arch ;;
+	esac
+	step "Installing Codex CLI"
+	reinstall=""
+	if dpkg -s codex >/dev/null 2>&1 && [ ! -x "$PREFIX/bin/codex" ]; then
+		reinstall="--reinstall"
+	fi
+	$APT install $reinstall codex ripgrep jq || fail codex
+	# The repoint hook repacks the ~360 MB codex .deb uncompressed; drop the cached copy.
+	apt-get clean || true
+	step "Checking that it starts"
+	timeout 60 "$PREFIX/bin/codex" --version </dev/null || fail codex
+	;;
+
 *)
-	echo "usage: setup.sh base|tools|claude|agy" >&2
+	echo "usage: setup.sh base|tools|claude|agy|codex" >&2
 	exit 2
 	;;
 esac

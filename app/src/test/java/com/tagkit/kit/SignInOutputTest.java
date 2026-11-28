@@ -69,4 +69,18 @@ public class SignInOutputTest {
         Assert.assertNull(SignInOutput.findPage(WAITING, Agent.AGY.signInPage));
     }
 
+    @Test
+    public void codexSignInPageIsOnOpenAIAndNotLocalhost() {
+        String output =
+            "Open this page in your browser to sign in:\n" +
+            "https://auth.openai.com/oauth/authorize?response_type=code&redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fauth%2Fcallback&state=abc\n";
+        Assert.assertEquals(
+            "https://auth.openai.com/oauth/authorize?response_type=code&redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fauth%2Fcallback&state=abc",
+            SignInOutput.findPage(output, Agent.CODEX.signInPage));
+        Assert.assertNull(SignInOutput.findPage("Listening on http://127.0.0.1:1455/auth/callback\n", Agent.CODEX.signInPage));
+        Assert.assertNull(SignInOutput.findPage(WAITING, Agent.CODEX.signInPage));
+        Assert.assertEquals("Open this page in your browser to sign in:",
+            SignInOutput.lastLines(output, Agent.CODEX.signInPage, 2));
+    }
+
 }

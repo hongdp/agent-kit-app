@@ -35,10 +35,10 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Keeps the agents reachable from the user's other devices: runs "claude remote-control"
- * and "agy --remote-control", whichever the user has switched on, in the phone project
- * folder, starts them again when they end, and comes back after the app was killed or the
- * phone restarted.
+ * Keeps the agents reachable from the user's other devices: runs "claude remote-control",
+ * "agy --remote-control", and Codex remote control (through "codex app-server --stdio"),
+ * whichever the user has switched on, in the phone project folder, starts them again when
+ * they end, and comes back after the app was killed or the phone restarted.
  *
  * Each agent runs in an ordinary terminal session, as a sign-in does, so the terminal
  * shows it as it is. This service is the part that stays: it watches the sessions,
@@ -67,12 +67,22 @@ public final class AgentService extends Service {
         final String said;
         /** Where the agent's sessions on this phone are reached from elsewhere, if it gave an address. */
         @Nullable final String link;
+        /** Whether a manual pairing code has been requested and has not arrived yet. */
+        final boolean pairingPending;
+        /** The latest manual pairing code returned by the agent, if any. */
+        @Nullable final String pairingCode;
+        /** Why the latest pairing code request failed, if it did. */
+        @Nullable final String pairingError;
 
-        Status(Agent agent, State state, String said, @Nullable String link) {
+        Status(Agent agent, State state, String said, @Nullable String link,
+               boolean pairingPending, @Nullable String pairingCode, @Nullable String pairingError) {
             this.agent = agent;
             this.state = state;
             this.said = said;
             this.link = link;
+            this.pairingPending = pairingPending;
+            this.pairingCode = pairingCode;
+            this.pairingError = pairingError;
         }
     }
 
@@ -89,6 +99,8 @@ public final class AgentService extends Service {
     private static final int NOTIFICATION_ID = 1344;
 
     private static final long TICK_MS = 2_000;
+    private static final long FAST_TICK_MS = 500;
+    private static final long PAIRING_TIMEOUT_MS = 35_000;
     private static final long ADB_CHECK_MS = 30_000;
     /** An agent that ends sooner than this after starting has probably not worked at all. */
     private static final long SOON_MS = 60_000;
@@ -100,6 +112,7 @@ public final class AgentService extends Service {
     private static final String SESSION_PREFIX = "agent-";
     private static final String ADB_SERVER_PORT = "5038";
 
+    private static AgentService sInstance;
     private static List<Status> sStatuses = new ArrayList<>();
     private static long sVersion;
     private static boolean sRunning;
@@ -153,6 +166,11 @@ public final class AgentService extends Service {
         return sVersion;
     }
 
+    /** Asks a running agent (Codex CLI) to generate a manual pairing code. Main thread. */
+    static void requestPairing(Agent agent) {
+        if (sInstance != null) sInstance.requestPairingFor(agent);
+    }
+
     private static SharedPreferences preferences(Context context) {
         return context.getSharedPreferences(PREFERENCES, MODE_PRIVATE);
     }
@@ -168,6 +186,11 @@ public final class AgentService extends Service {
         boolean trustAnswered;
         String said = "";
         String link;
+        int pairingRequestId;
+        boolean pairingPending;
+        long pairingRequestedAt;
+        String pairingCode;
+        String pairingError;
 
         Run(Agent agent) {
             this.agent = agent;
@@ -190,7 +213,22 @@ public final class AgentService extends Service {
                     trustAnswered = true;
                 }
                 said = AgentOutput.lastLines(screen, SAID_LINES);
-                link = AgentOutput.remoteLink(screen, agent.remoteLink);
+                link = agent.remoteLink == null ? null : AgentOutput.remoteLink(screen, agent.remoteLink);
+                if (pairingPending) {
+                    String code = AgentOutput.pairingCode(screen, pairingRequestId);
+                    String error = code == null ? AgentOutput.pairingError(screen, pairingRequestId) : null;
+                    if (code != null) {
+                        pairingCode = code;
+                        pairingError = null;
+                        pairingPending = false;
+                    } else if (error != null) {
+                        pairingError = error;
+                        pairingPending = false;
+                    } else if (now - pairingRequestedAt >= PAIRING_TIMEOUT_MS) {
+                        pairingError = "Timed out waiting for a pairing code.";
+                        pairingPending = false;
+                    }
+                }
             }
             if (session.isRunning()) {
                 state = State.RUNNING;
@@ -198,6 +236,8 @@ public final class AgentService extends Service {
             }
             failures = now - startedAt < SOON_MS ? failures + 1 : 1;
             session = null;
+            pairingPending = false;
+            pairingCode = null;
             if (failures >= GIVE_UP_AFTER) {
                 state = State.GAVE_UP;
             } else {
@@ -230,6 +270,9 @@ public final class AgentService extends Service {
             state = State.STARTING;
             said = "";
             link = null;
+            pairingPending = false;
+            pairingCode = null;
+            pairingError = null;
         }
 
         void end() {
@@ -266,14 +309,23 @@ public final class AgentService extends Service {
     private WifiManager.WifiLock mWifiLock;
     private boolean mStarted;
     private long mAdbCheckedAt;
+    private int mPairingSeq;
 
     private final Runnable mTick = new Runnable() {
         @Override
         public void run() {
             tick();
-            mHandler.postDelayed(this, TICK_MS);
+            boolean fast = false;
+            for (Run run : mRuns) fast |= run.pairingPending;
+            mHandler.postDelayed(this, fast ? FAST_TICK_MS : TICK_MS);
         }
     };
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        sInstance = this;
+    }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -302,6 +354,7 @@ public final class AgentService extends Service {
     @Override
     public void onDestroy() {
         // Destroyed without being stopped: the sessions stay, for the next start to find.
+        if (sInstance == this) sInstance = null;
         mHandler.removeCallbacks(mTick);
         releaseLocks();
         if (mTerminalConnection != null) unbindService(mTerminalConnection);
@@ -322,6 +375,11 @@ public final class AgentService extends Service {
         }
         // A few small files, and the agents need them from their first command on.
         KitApi.install(this);
+        try {
+            KitAssets.copy(getAssets(), "tagkit/codex", new File(getFilesDir(), "tagkit/codex"));
+        } catch (IOException e) {
+            Logger.logStackTraceWithMessage(LOG_TAG, "Cannot copy Codex helper scripts", e);
+        }
 
         // Reachable while the screen is off: without these the phone sleeps and the
         // connection to the user's other devices stalls.
@@ -390,23 +448,29 @@ public final class AgentService extends Service {
         if (mWifiLock != null && mWifiLock.isHeld()) mWifiLock.release();
     }
 
+    private void requestPairingFor(Agent agent) {
+        if (!agent.supportsPairing()) return;
+        for (Run run : mRuns) {
+            if (run.agent == agent && run.session != null && run.session.isRunning()) {
+                run.pairingRequestId = ++mPairingSeq;
+                run.pairingPending = true;
+                run.pairingRequestedAt = System.currentTimeMillis();
+                run.pairingCode = null;
+                run.pairingError = null;
+                run.session.write("pair " + run.pairingRequestId + "\r");
+                publishStatuses();
+                mHandler.removeCallbacks(mTick);
+                mHandler.postDelayed(mTick, FAST_TICK_MS);
+                return;
+            }
+        }
+    }
+
     private void tick() {
         if (mTerminal == null) return;
         long now = System.currentTimeMillis();
-        List<Status> statuses = new ArrayList<>();
-        for (Run run : mRuns) {
-            run.tick(now);
-            statuses.add(new Status(run.agent, run.state, run.said, run.link));
-        }
-        boolean changed = statuses.size() != sStatuses.size();
-        for (int i = 0; !changed && i < statuses.size(); i++) {
-            Status a = statuses.get(i), b = sStatuses.get(i);
-            changed = a.state != b.state || !a.said.equals(b.said) || (a.link == null ? b.link != null : !a.link.equals(b.link));
-        }
-        if (changed) {
-            sStatuses = statuses;
-            sVersion++;
-        }
+        for (Run run : mRuns) run.tick(now);
+        publishStatuses();
 
         // This service is in the foreground, so unlike the screen it may use the network
         // at any time; here is where a changed port is followed while nobody looks.
@@ -414,6 +478,32 @@ public final class AgentService extends Service {
             mAdbCheckedAt = now;
             AdbLink.get().check(this);
         }
+    }
+
+    private void publishStatuses() {
+        List<Status> statuses = new ArrayList<>();
+        for (Run run : mRuns) {
+            statuses.add(new Status(run.agent, run.state, run.said, run.link,
+                run.pairingPending, run.pairingCode, run.pairingError));
+        }
+        boolean changed = statuses.size() != sStatuses.size();
+        for (int i = 0; !changed && i < statuses.size(); i++) {
+            Status a = statuses.get(i), b = sStatuses.get(i);
+            changed = a.state != b.state
+                || !a.said.equals(b.said)
+                || !equalsNullable(a.link, b.link)
+                || a.pairingPending != b.pairingPending
+                || !equalsNullable(a.pairingCode, b.pairingCode)
+                || !equalsNullable(a.pairingError, b.pairingError);
+        }
+        if (changed) {
+            sStatuses = statuses;
+            sVersion++;
+        }
+    }
+
+    private static boolean equalsNullable(@Nullable String a, @Nullable String b) {
+        return a == null ? b == null : a.equals(b);
     }
 
     private android.app.Notification buildNotification() {

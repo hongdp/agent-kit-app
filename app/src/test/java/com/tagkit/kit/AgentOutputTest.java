@@ -94,4 +94,19 @@ public class AgentOutputTest {
         Assert.assertEquals(135_000, AgentOutput.restartDelayMs(40));
     }
 
+    @Test
+    public void findsPairingCodeAndErrorForTheRequestedSequence() {
+        String screen =
+            "Connected for remote control as localhost.\n" +
+            "Pairing code (#1): AAAA-BBBB\n" +
+            "Pairing error (#2): not connected yet\n" +
+            "Pairing code (#3): 6CAH-YF3U\n";
+        Assert.assertEquals("AAAA-BBBB", AgentOutput.pairingCode(screen, 1));
+        Assert.assertNull(AgentOutput.pairingCode(screen, 2));
+        Assert.assertEquals("not connected yet", AgentOutput.pairingError(screen, 2));
+        Assert.assertEquals("6CAH-YF3U", AgentOutput.pairingCode(screen, 3));
+        Assert.assertNull(AgentOutput.pairingError(screen, 3));
+        Assert.assertNull(AgentOutput.pairingCode(screen, 4));
+    }
+
 }

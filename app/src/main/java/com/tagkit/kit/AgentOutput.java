@@ -49,6 +49,24 @@ final class AgentOutput {
         return found;
     }
 
+    /** The manual pairing code printed for request {@code seq}, or null if none yet. */
+    static String pairingCode(String screen, int seq) {
+        if (seq <= 0) return null;
+        String found = null;
+        Matcher matcher = Pattern.compile("Pairing code \\(#" + seq + "\\): (\\S+)").matcher(screen);
+        while (matcher.find()) found = matcher.group(1);
+        return found;
+    }
+
+    /** The pairing error printed for request {@code seq}, or null if none. */
+    static String pairingError(String screen, int seq) {
+        if (seq <= 0) return null;
+        String found = null;
+        Matcher matcher = Pattern.compile("Pairing error \\(#" + seq + "\\): (.+)").matcher(screen);
+        while (matcher.find()) found = matcher.group(1).trim();
+        return found;
+    }
+
     /**
      * The last lines on the terminal that say something: lines with a letter or a digit
      * in them. An agent that draws its own screen fills it with rules and frames.

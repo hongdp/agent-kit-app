@@ -29,6 +29,8 @@ The technique is from hacksynth/termagent (GPL-3.0).
 - The glibc repo works: `install.sh` from termux-agent-kit (with the id replaced in its
   four scripts) installs Claude Code, and `claude --version` prints 2.1.332.
 - Antigravity CLI 1.5.18 installs with Google's installer and runs.
+- Codex CLI 0.172.0 installs from the official Termux repo (`apt-get install codex`) through
+  the repoint hook in ~5 s and runs.
 
 ## The setup screen
 
@@ -38,10 +40,10 @@ each of which does what is missing or undoes what is there:
 
 | Button | |
 | --- | --- |
-| Install / Uninstall | Uninstalling removes the program (`Agent.programFiles()`); settings, history and the sign-in stay. It asks first. |
-| Sign in / Sign out | See "Signing in". Signing out runs `claude auth logout`; Antigravity has no such command, so its credentials file is removed. It asks first. |
+| Install / Uninstall | Uninstalling removes the program (`Agent.programFiles()`, or `apt-get remove codex` for Codex CLI); settings, history and the sign-in stay. It asks first. |
+| Sign in / Sign out | See "Signing in". Signing out runs `claude auth logout` or `codex logout`; Antigravity has no such command, so its credentials file is removed. It asks first. |
 | Remote on / Remote off | See "Remote control". One switch per agent. |
-| Open Claude app / Open web page | Where the user talks to the agent: the Claude app if it is on the phone; else the page the agent's remote control named for this phone; else its general page. |
+| Open Claude app / Open ChatGPT app / Open web page | Where the user talks to the agent: the Claude or ChatGPT app if it is on the phone; else the page the agent's remote control named for this phone; else its general page. |
 
 Under the agents' cards: a card for adb, with a switch ("Connecting adb to the
 phone"); while a remote control is on, what that means and whether Android lets the
@@ -53,7 +55,7 @@ is not taken for Termux: `ic_kit_foreground.xml` for Android 8 and newer, and PN
 files for older ones that `fork/dev/make-icon.py` draws from the same shapes.
 
 - `SetupService` is a foreground service that runs the scripts in `fork/assets/tagkit`
-  one step at a time (`setup.sh base`, `tools`, `claude`, `agy`; `import.sh --finish`)
+  one step at a time (`setup.sh base`, `tools`, `claude`, `agy`, `codex`; `import.sh --finish`)
   and feeds their output to the screen. `lib.sh` documents the two kinds of line the
   scripts use to talk to the app: `==> what is happening` and `@@error CODE`. Each code
   has a sentence in `res/values/tagkit.xml` (`kit_error_CODE`).
@@ -91,15 +93,15 @@ first step had filled the screen; built and installed, not yet looked at on the 
 
 The first screen shows for each installed agent whether it is signed in (whether its
 credentials file exists: `~/.claude/.credentials.json`,
-`~/.gemini/antigravity-cli/antigravity-oauth-token`) and offers "Sign in". `SignIn.java`
-then runs the agent's own sign-in in an ordinary terminal session that nobody has to
-look at, which gives it a terminal, the app's foreground service and so network while
-the user is in the browser. The screen reads the address of the sign-in page off that
-session's screen and opens it, waits, and types a code into the session if the page
-gave the user one. "Sign in in the terminal instead" opens the terminal, where that
-session is in the list.
+`~/.gemini/antigravity-cli/antigravity-oauth-token`, `~/.codex/auth.json`) and offers
+"Sign in". `SignIn.java` then runs the agent's own sign-in in an ordinary terminal session
+that nobody has to look at, which gives it a terminal, the app's foreground service and so
+network while the user is in the browser. The screen reads the address of the sign-in page
+off that session's screen and opens it, waits, and types a code into the session if the page
+gave the user one. "Sign in in the terminal instead" opens the terminal, where that session
+is in the list.
 
-What the two commands do (Claude Code 2.1.332, Antigravity CLI 1.5.18):
+What the three commands do (Claude Code 2.1.332, Antigravity CLI 1.5.18, Codex CLI 0.172.0):
 
 - `claude auth login` prints a few lines: the address, then `Paste code here if
   prompted >`. It ends by itself, with status 0, when the browser has reported back or
@@ -112,13 +114,22 @@ What the two commands do (Claude Code 2.1.332, Antigravity CLI 1.5.18):
   breaks the address at the terminal's width, which is why the session is 2000 columns
   wide. It does not honour `BROWSER` and also tries to open the page itself. It cannot
   even start without network: `lookup localhost: no such host`.
+- `codex login` panics on Android inside Rust's `webbrowser` / `ndk-context` crate
+  (`android context was not initialized`). Instead, `fork/assets/tagkit/codex/login.sh`
+  runs `codex app-server --stdio` and sends `account/login/start` (`{"type":"chatgpt"}`),
+  which binds the same local OAuth callback server (`127.0.0.1:1455`) with
+  `open_browser=false`, prints `authUrl`, waits for `account/login/completed`, and exits
+  with status 0 once `~/.codex/auth.json` is written. Because it completes via the
+  localhost callback rather than a pasted code, the code field is hidden on the sign-in
+  screen.
 
 Checked on the phone (2026-11-27): the signed-in state on the first screen; for Claude
 Code, tapping the button opens the authorization page in Chrome, a wrong code brings
 the command's complaint onto the screen, and Cancel ends the command; for Antigravity,
 tapping the button gets past the menu and opens Google's account page, and when the
 owner signed in there the credentials file was written and the app ended the session,
-as intended. Not seen yet: the "signed in" screen itself, which the owner saw for
+as intended; for Codex CLI, tapping Sign in opened OpenAI's login page in Chrome, wrote
+`~/.codex/auth.json`, and updated the card to "Installed, version 0.172.0. Signed in.". Not seen yet: the "signed in" screen itself, which the owner saw for
 Antigravity but no test captured (during the first Claude test the credentials were
 rewritten and the command ended, which is what success looks like, but nobody was
 watching the screen); a code typed for Antigravity; the terminal button; the page
@@ -166,11 +177,19 @@ already paired. The output formats in `AdbOutputTest` are what this adb printed 
 
 "Remote on" on an agent's card has `AgentService.java` keep that agent's remote
 control running: `claude remote-control`, so that the phone can be chosen in the Claude
-app under Code, or `agy --remote-control`, which names a web page to drive it from.
-The service runs while any agent's switch is on.
+app under Code; `agy --remote-control`, which names a web page to drive it from; or
+Codex CLI via `fork/assets/tagkit/codex/remote-control.sh` (which drives `codex
+app-server --stdio` and sends `remoteControl/enable` with `ephemeral: true`, because
+`codex remote-control --no-daemon` binds a Unix socket under `/tmp` which on Android is
+owned by `shell` uid 2000 and fails Codex's socket-parent ownership check). For Codex,
+the card also offers "Pair device", which sends `pair <n>` to `remote-control.sh` to
+call `remoteControl/pairing/start` (`manualCode: true`) on the running app-server and
+shows the 8-character pairing code with a Copy button. The service runs while any
+agent's switch is on.
 
-- Each agent runs in an ordinary terminal session named `agent-claude` or `agent-agy`,
-  in `~/projects/phone`. The service looks at the sessions every two seconds. An agent
+- Each agent runs in an ordinary terminal session named `agent-claude`, `agent-agy` or
+  `agent-codex`, in `~/projects/phone`. The service looks at the sessions every two
+  seconds. An agent
   that ends is started again after 5 s, then 15 s, 45 s and 2 min 15 s if it keeps
   ending within a minute of starting; after four such ends in a row it is left alone
   until remote control is turned off and on. The end of what is on each terminal is
@@ -204,15 +223,18 @@ connection, but that is a change to the phone's security settings that nobody as
 for; until the owner decides, the first screen just says that agents cannot operate
 the phone.
 
-Checked on the phone (2026-11-27): turning it on creates the folder and starts
+Checked on the phone (2026-11-27/28): turning it on creates the folder and starts
 `claude remote-control`, which reports "Connected" with the phone's model; Antigravity
-gets past its question and shows its address; an agent whose process is ended is back
-within ten seconds; after an update of the app the service and both agents come back
-by themselves; turning it off ends them. With the cards, both agents were seen
-running with their switches on after an update. Not checked: a restart of the phone,
-the battery exemption button, an agent actually operating the phone from a session
-started in the Claude app, and, on the cards, Uninstall, Sign out and Install, which
-were built after the tests above and have only been looked at, not pressed.
+gets past its question and shows its address; Codex CLI stays running via
+`remote-control.sh` (`codex app-server --stdio`) alongside Claude Code and Antigravity,
+and "Pair device" generated a manual pairing code that paired the phone with the
+ChatGPT app; an agent whose process is ended is back within ten seconds; after an update
+of the app the service and agents come back by themselves; turning it off ends them. With
+the cards, all three agents were seen running with their switches on after an update. Not
+checked: a restart of the phone, the battery exemption button, an agent actually operating
+the phone from a session started in the Claude or ChatGPT app, and, on the cards,
+Uninstall, Sign out and Install (for Codex, `setup.sh codex` was run and verified via
+`run-as`).
 
 ## The built-in API
 
