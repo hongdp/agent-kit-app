@@ -20,6 +20,8 @@ jobs:
           java-version: '21'
       - name: Build debug APKs
         run: ./gradlew --no-daemon assembleDebug
+      - name: Test the setup code
+        run: ./gradlew --no-daemon :app:testDebugUnitTest --tests 'com.tagkit.kit.*'
       - name: Upload arm64 APK
         uses: actions/upload-artifact@v4
         with:

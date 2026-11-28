@@ -112,6 +112,9 @@ android {
         }
     }
 
+    // tagkit: the scripts the setup screen runs
+    sourceSets.main.assets.srcDirs += new File(rootDir, "fork/assets")
+
     lint {
         disable 'ProtectedPermissions'
     }
