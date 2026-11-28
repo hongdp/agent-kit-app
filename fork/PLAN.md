@@ -39,12 +39,30 @@ Done and tested on a Pixel 10 Pro Fold (Android 17):
 - Data migration from Termux (`fork/migrate/`), tested with a real 2 GB home directory.
 - CI builds the debug APK on every push to `main`.
 
-Not started: every part of the user interface below. Today the app still looks and
+Built and tested except for two points (2026-11-27): the first-run wizard, step 1
+below. README.md, "The setup screen", says how it works and exactly what has been
+checked on the phone. In short: installing both agents on a wiped install works from
+the first screen to "All set"; so do the failure, retry and interrupted paths. An
+import through the screen was started but not run to the end, and one fix to the log
+view has not been looked at on the phone. For the wipe, the test install was backed up
+and restored afterwards; README.md has the commands.
+
+Not started: steps 2 to 6. Apart from the first screen, the app still looks and
 behaves like Termux.
 
 ## What to build next, in order
 
-1. **First-run wizard.** Replaces the terminal as the first screen.
+1. **First-run wizard.** Replaces the terminal as the first screen. *Built; what is
+   left:*
+   - Run an import through the screen to the end, on a wiped install (ask first, and
+     back the install up as README.md describes).
+   - Look at the open log during a run: it should stay on the newest line.
+   - The `termux-api` package is not installed, because its commands need the
+     Termux:API app; that comes with step 5. The project folder with the instruction
+     file is not created either; that belongs to step 4.
+   - The screen is in English only; the strings are in `res/values/tagkit.xml`.
+
+   What it was asked to do:
    - Run `apt-get full-upgrade` before anything else (a fresh bootstrap breaks `curl`
      otherwise), then install the packages the agents need.
    - Install the agent the user picks. For Claude Code this is `install.sh` from
@@ -94,6 +112,11 @@ the instruction file the app installs, and in any test you run on the phone:
   phone through mDNS (`adb mdns services`) and reconnects by itself when the port
   changes, as long as both are on the same Wi-Fi and Wireless debugging is on. So a
   session on the server can build, `adb install -r` and test in one place.
+- Tests that use the screen need the phone unlocked. It locks itself when it sits idle
+  on the charger, and nothing here may get past the lock: check
+  `dumpsys window | grep mCurrentFocus` before and after, and stop if it is locked.
+- `adb install -r` ends everything running in the app, including an open terminal
+  session and the adb server the app started.
 - Debug builds are debuggable, so `adb shell run-as com.tagkit` works for copying
   files in and reading results. Do not test glibc programs (Claude Code) through
   `run-as`; README.md explains why and what to do instead.
