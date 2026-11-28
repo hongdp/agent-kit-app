@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent Kit's launcher icon, foreground layer: a phone with a spark on its screen. The
+  shapes are repeated in fork/dev/make-icon.py, which draws the icons for Android 7 and
+  older; keep the two in step.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- the phone: an outline -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M46,27 h16 a8,8 0 0 1 8,8 v38 a8,8 0 0 1 -8,8 h-16 a8,8 0 0 1 -8,-8 v-38 a8,8 0 0 1 8,-8 z
+                          M46,31 a4,4 0 0 0 -4,4 v38 a4,4 0 0 0 4,4 h16 a4,4 0 0 0 4,-4 v-38 a4,4 0 0 0 -4,-4 z" />
+
+    <!-- the spark: a four-pointed star -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,44 Q55.3,52.7 64,54 Q55.3,55.3 54,64 Q52.7,55.3 44,54 Q52.7,52.7 54,44 z" />
+</vector>

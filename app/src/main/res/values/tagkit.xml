@@ -2,6 +2,8 @@
 <!-- Everything the Agent Kit screens add on top of Termux's resources. -->
 <resources xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- The launcher icon's background; the same by day and by night. Also in fork/dev/make-icon.py. -->
+    <color name="kit_icon_background">#1A5FD0</color>
     <color name="kit_primary">#1A5FD0</color>
     <color name="kit_on_primary">#FFFFFF</color>
     <color name="kit_background">#FAFAFC</color>
@@ -78,9 +80,13 @@
     <string name="kit_agent_status">%1$s. %2$s.</string>
     <string name="kit_action_sign_in">Sign in</string>
 
-    <string name="kit_adb_row_connected">Agents can operate this phone.</string>
-    <string name="kit_adb_row_disconnected">Agents cannot operate this phone yet.</string>
+    <string name="kit_adb_card_title">Control of this phone (adb)</string>
+    <string name="kit_adb_row_connected">On and connected. Agents can tap, type and read the screen through wireless debugging.</string>
+    <string name="kit_adb_row_disconnected">On, but not connected. Wireless debugging is off, or it has not been paired with this app yet.</string>
     <string name="kit_adb_row_checking">Checking the connection to this phone…</string>
+    <string name="kit_adb_row_off">Off. Agents cannot operate this phone; adb is not connected and will not be.</string>
+    <string name="kit_action_adb_on">Turn on</string>
+    <string name="kit_action_adb_off">Turn off</string>
     <string name="kit_action_adb_set_up">Set up</string>
 
     <string name="kit_action_agents_stop">Turn off</string>
@@ -93,6 +99,8 @@
     <string name="kit_agents_gave_up">keeps ending right after it starts; not tried again until remote control is turned off and on</string>
     <string name="kit_agents_battery">Android may stop this app in the background. Allow it to run without battery restrictions.</string>
     <string name="kit_action_agents_battery">Allow</string>
+    <string name="kit_agents_battery_allowed">Android lets this app run in the background without battery restrictions.</string>
+    <string name="kit_action_agents_battery_settings">Settings</string>
     <string name="kit_agents_notification_channel">Remote control</string>
     <string name="kit_agents_notification_title">Remote control is on</string>
     <string name="kit_agents_notification_text">Agents on this phone can be reached from your other devices.</string>

@@ -30,6 +30,8 @@ final class AdbLink {
     enum Phase {
         /** Nobody has looked yet. */
         UNKNOWN,
+        /** The user has switched it off: no connection is kept, and none is made. */
+        OFF,
         CHECKING,
         CONNECTED,
         /** Not connected, and connecting did not work: not paired, or wireless debugging is off. */
@@ -41,6 +43,9 @@ final class AdbLink {
         PAIRING,
         CONNECTING
     }
+
+    private static final String PREFERENCES = "tagkit_adb";
+    private static final String PREFERENCE_ENABLED = "enabled";
 
     private static final long FIND_CONNECTION_MS = 10_000;
     /** After pairing, Android takes a moment to announce the connection service. */
@@ -64,6 +69,29 @@ final class AdbLink {
     private int mPairingPort;
 
     private AdbLink() {}
+
+    /** Whether the user wants adb connected to the phone. It is, until they switch it off. */
+    static boolean enabled(Context context) {
+        return context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getBoolean(PREFERENCE_ENABLED, true);
+    }
+
+    /**
+     * Switches the connection on or off. Off drops it and ends the adb server; nothing
+     * here connects again until it is switched on. Wireless debugging itself, which is a
+     * setting of the phone, is not touched.
+     */
+    void setEnabled(Context context, boolean on) {
+        Context app = context.getApplicationContext();
+        app.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().putBoolean(PREFERENCE_ENABLED, on).apply();
+        if (on) {
+            if (mPhase == Phase.OFF) set(Phase.UNKNOWN, null);
+            check(app);
+        } else {
+            stopDiscovery();
+            set(Phase.OFF, null);
+            if (Adb.installed()) mWorker.execute(() -> Adb.shutDown(app));
+        }
+    }
 
     Phase phase() {
         return mPhase;
@@ -101,6 +129,10 @@ final class AdbLink {
      * with the port wireless debugging uses now. Does nothing while a pairing is going on.
      */
     void check(Context context) {
+        if (!enabled(context)) {
+            if (mPhase != Phase.OFF) set(Phase.OFF, null);
+            return;
+        }
         if (pairing() || mChecking || !Adb.installed()) return;
         Context app = context.getApplicationContext();
         mChecking = true;
@@ -111,7 +143,7 @@ final class AdbLink {
             String problem = connect(app, FIND_CONNECTION_MS);
             mMain.post(() -> {
                 mChecking = false;
-                if (pairing()) return;
+                if (pairing() || mPhase == Phase.OFF) return;
                 Phase phase = problem == null ? Phase.CONNECTED : Phase.DISCONNECTED;
                 if (phase != mPhase || phase == Phase.DISCONNECTED) set(phase, problem);
             });

@@ -74,6 +74,11 @@ kit = '''        <!-- tagkit: the setup screen is what the launcher opens; the t
 
 '''
 s = s.replace(terminal, kit + terminal)
+# its own launcher icon, so that it is not taken for Termux
+icon_old = '        android:icon="@mipmap/ic_launcher"\n        android:label="@string/application_name"\n        android:requestLegacyExternalStorage="true"\n        android:roundIcon="@mipmap/ic_launcher_round"\n'
+icon_new = '        android:icon="@mipmap/ic_kit_launcher"\n        android:label="@string/application_name"\n        android:requestLegacyExternalStorage="true"\n        android:roundIcon="@mipmap/ic_kit_launcher_round"\n'
+assert s.count(icon_old) == 1
+s = s.replace(icon_old, icon_new)
 m.write_text(s)
 
 g = root / "app/build.gradle"; s = g.read_text()
