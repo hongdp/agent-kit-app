@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Everything the Agent Kit screens add on top of Termux's resources. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+
+    <color name="kit_primary">#1A5FD0</color>
+    <color name="kit_on_primary">#FFFFFF</color>
+    <color name="kit_background">#FAFAFC</color>
+    <color name="kit_box">#EDEFF4</color>
+    <color name="kit_ok">#1E8E3E</color>
+    <color name="kit_error">#C5221F</color>
+
+    <style name="Theme.Kit" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/kit_primary</item>
+        <item name="colorPrimaryVariant">@color/kit_primary</item>
+        <item name="colorOnPrimary">@color/kit_on_primary</item>
+        <item name="colorSecondary">@color/kit_primary</item>
+        <item name="colorOnSecondary">@color/kit_on_primary</item>
+        <item name="colorError">@color/kit_error</item>
+        <item name="android:windowBackground">@color/kit_background</item>
+        <item name="android:statusBarColor">@color/kit_background</item>
+        <item name="android:windowLightStatusBar" tools:targetApi="m">@bool/kit_light_bars</item>
+        <item name="android:navigationBarColor">@color/kit_background</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">@bool/kit_light_bars</item>
+    </style>
+
+    <bool name="kit_light_bars">true</bool>
+
+    <style name="Kit.Title" parent="TextAppearance.MaterialComponents.Headline5">
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+    </style>
+
+    <style name="Kit.Body" parent="TextAppearance.MaterialComponents.Body1">
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+    </style>
+
+    <style name="Kit.Note" parent="TextAppearance.MaterialComponents.Body2">
+        <item name="android:textColor">?android:attr/textColorSecondary</item>
+    </style>
+
+    <style name="Kit.Code" parent="TextAppearance.MaterialComponents.Body2">
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+
+
+    <string name="kit_intro">Run AI coding agents on this phone and let them operate it. Choose what to install; you can add the other one later.</string>
+    <string name="kit_intro_installed">Agents on this phone:</string>
+    <string name="kit_preparing">Unpacking the base system…</string>
+
+    <string name="kit_agent_claude">Claude Code</string>
+    <string name="kit_agent_claude_about">Anthropic\'s agent. Needs a Claude subscription and about 1 GB of storage.</string>
+    <string name="kit_agent_agy">Antigravity CLI</string>
+    <string name="kit_agent_agy_about">Google\'s Gemini agent. Needs a Google account.</string>
+    <string name="kit_agent_installed">Installed</string>
+    <string name="kit_agent_installed_version">Installed, version %1$s</string>
+    <string name="kit_agent_unsupported">Needs a phone with a 64-bit ARM processor.</string>
+
+    <string name="kit_action_install">Install</string>
+    <string name="kit_action_import">Import from Termux</string>
+    <string name="kit_import_about">Already set up in Termux on this phone? Bring over your files, sign-ins and packages. Nothing in Termux is changed.</string>
+    <string name="kit_action_terminal">Open terminal</string>
+    <string name="kit_next_sign_in">Not signed in yet? Open the terminal, run “claude” or “agy” and follow the instructions.</string>
+
+    <string name="kit_import_title">Import from Termux</string>
+    <string name="kit_import_steps">1. Copy the command below.\n2. Open Termux, paste it and press Enter.\n3. Come back here.</string>
+    <string name="kit_import_warning">Files here that have the same name as a file in Termux are replaced. Nothing in Termux is changed or deleted.</string>
+    <string name="kit_action_copy">Copy command</string>
+    <string name="kit_action_open_termux">Open Termux</string>
+    <string name="kit_copied">Copied</string>
+    <string name="kit_import_waiting">Waiting for Termux…</string>
+    <string name="kit_import_receiving">Receiving: %1$s so far</string>
+    <string name="kit_action_cancel">Cancel</string>
+
+    <string name="kit_progress_title_install">Setting up</string>
+    <string name="kit_progress_title_import">Importing from Termux</string>
+    <string name="kit_progress_title_failed">Setup did not finish</string>
+    <string name="kit_progress_title_done">All set</string>
+    <string name="kit_progress_note">This takes a few minutes. You can leave this screen; setup goes on in the background.</string>
+    <string name="kit_action_retry">Try again</string>
+    <string name="kit_action_back">Back</string>
+    <string name="kit_action_continue">Continue</string>
+    <string name="kit_action_show_log">Show log</string>
+    <string name="kit_action_hide_log">Hide log</string>
+
+    <string name="kit_step_receive">Receive files from Termux</string>
+    <string name="kit_step_base">Update the base system</string>
+    <string name="kit_step_tools">Install tools</string>
+    <string name="kit_step_claude">Install Claude Code</string>
+    <string name="kit_step_agy">Install Antigravity CLI</string>
+    <string name="kit_step_import">Restore settings and packages</string>
+
+    <!-- One per error code: the "@@error" codes in fork/assets/tagkit and SetupService.ERROR_*. -->
+    <string name="kit_error_step">This step failed.</string>
+    <string name="kit_error_update">The package lists could not be updated. If the phone is offline, connect it and try again.</string>
+    <string name="kit_error_net">A download did not work. Check the internet connection, then try again.</string>
+    <string name="kit_error_apt">A package could not be installed.</string>
+    <string name="kit_error_bootstrap">The base system could not be prepared.</string>
+    <string name="kit_error_arch">Claude Code needs a phone with a 64-bit ARM processor.</string>
+    <string name="kit_error_claude">Claude Code could not be downloaded, or it did not start.</string>
+    <string name="kit_error_agy">Antigravity CLI could not be installed, or it did not start.</string>
+    <string name="kit_error_space">There is not enough free storage.</string>
+    <string name="kit_error_space_details">Free: %1$s. Needed: about %2$s.</string>
+    <string name="kit_error_transfer">The transfer from Termux stopped before it was complete. Nothing in Termux was changed. Try again to get a new command.</string>
+    <string name="kit_error_interrupted">Setup was stopped before it finished. It can continue where it left off.</string>
+    <string name="kit_error_internal">Something went wrong inside the app.</string>
+
+    <string name="kit_notification_channel">Setup</string>
+    <string name="kit_notification_title">Agent Kit setup</string>
+    <string name="kit_notification_running">Working…</string>
+    <string name="kit_notification_done">Setup is complete.</string>
+    <string name="kit_notification_failed">Setup did not finish. Tap to see why.</string>
+
+</resources>

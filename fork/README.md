@@ -14,8 +14,10 @@ Termux packages are compiled for `/data/data/com.termux/files/usr`. `com.tagkit`
 2. `fork/patch-bootstrap.sh` runs at build time (`patchBootstraps` in `app/build.gradle`)
    on the verified upstream bootstrap zips and writes `tagkit-bootstrap-<arch>.zip`,
    which is what the app embeds.
-3. `fork/repoint-deb.sh` is installed into the bootstrap as an apt
-   `DPkg::Pre-Install-Pkgs` hook and patches every downloaded `.deb` the same way.
+3. `fork/assets/tagkit/repoint-deb.sh` is installed into the bootstrap as an apt
+   `DPkg::Pre-Install-Pkgs` hook and patches every downloaded `.deb` the same way:
+   file contents, and the targets of links. The setup's first step installs it again,
+   so a fix to it reaches a prefix that an older version of the app unpacked.
 
 The technique is from hacksynth/termagent (GPL-3.0).
 
@@ -27,6 +29,46 @@ The technique is from hacksynth/termagent (GPL-3.0).
 - The glibc repo works: `install.sh` from termux-agent-kit (with the id replaced in its
   four scripts) installs Claude Code, and `claude --version` prints 2.1.332.
 - Antigravity CLI 1.5.18 installs with Google's installer and runs.
+
+## The setup screen
+
+The launcher opens `KitActivity` (package `com.tagkit.kit`), not the terminal. It
+installs the agents or imports from Termux, and has a button into the terminal.
+
+- `SetupService` is a foreground service that runs the scripts in `fork/assets/tagkit`
+  one step at a time (`setup.sh base`, `tools`, `claude`, `agy`; `import.sh --finish`)
+  and feeds their output to the screen. `lib.sh` documents the two kinds of line the
+  scripts use to talk to the app: `==> what is happening` and `@@error CODE`. Each code
+  has a sentence in `res/values/tagkit.xml` (`kit_error_CODE`).
+- The scripts are copied from the APK to `/data/data/com.tagkit/files/tagkit/` on every
+  run. The whole output of the last run is in `setup.log` there.
+- `fork/assets/tagkit/claude/` is `claude`, `claude-termux-update` and `shim-bash` from
+  [termux-agent-kit](https://github.com/hongdp/termux-agent-kit) (commit 38b605d) with
+  the package id replaced, and the `claude` step of `setup.sh` is that repo's
+  `install.sh`. To take a newer version: copy the three files again through
+  `sed 's/com\.termux/com.tagkit/g'`.
+- A setup that the system kills is remembered (preference file `tagkit_setup`), and the
+  screen offers to continue it. Every step can be run twice.
+- The two edits this needed in upstream files are made by `fork/wire-kit.py`.
+- Tests: `./gradlew :app:testDebugUnitTest --tests 'com.tagkit.kit.*'`.
+
+What was checked on the phone (2026-11-27, Pixel 10 Pro Fold, Android 17):
+
+- On a wiped install: the bootstrap unpacks from the first screen; ticking both agents
+  and tapping Install runs the four steps to "All set" in about three minutes; Claude
+  Code 2.1.332 and Antigravity CLI 1.5.18 are installed and start; the first screen
+  then shows both as installed. After the base upgrade (which replaces
+  `termux-keyring`) no link points into Termux and `apt-get update` keeps working.
+- Over an existing install: the first screen shows what is installed and Claude Code's
+  version; a setup marked as interrupted comes back with "Try again"; a step that fails
+  shows its sentence, the end of the output and the retry button; the log file is
+  written.
+- Import: the waiting screen appears with its command, and "Copy command" and "Open
+  Termux" work. The transfer itself has not been run through the screen.
+
+Not checked yet: an import through the screen from start to finish, and that the open
+log keeps the newest line in view (changed after the owner saw it stand still once the
+first step had filled the screen; built and installed, not yet looked at on the phone).
 
 ## Found along the way
 
@@ -41,6 +83,24 @@ The technique is from hacksynth/termagent (GPL-3.0).
 - This app's `adb` and Termux's `adb` both use server port 5037. Starting one can kill
   the other's server. The app should set `ANDROID_ADB_SERVER_PORT` to its own port.
 - The app sets `ANDROID_ADB_SERVER_PORT=5038` in `etc/profile.d/tagkit.sh` for the adb port clash above.
+- The hook used to leave the targets of links inside packages pointing into
+  `com.termux`, which this app cannot read. The first upgrade of `termux-keyring` then
+  broke `apt-get update` for good (`NO_PUBKEY`); pip's and Java's CA bundles and glibc's
+  terminfo were dangling too (1,074 links on the test phone). Fixed in the hook, and
+  `setup.sh base` repairs links left by the old one. Checked on the test phone: no link
+  points into Termux any more and `gpgv` accepts the cached package list with the
+  repaired keys. An `apt-get update` after the fix has not been run yet (see the note
+  on background network below).
+- A plain `apt-get update` exits 0 when it cannot verify or reach a repository. The
+  scripts pass `-o APT::Update::Error-Mode=any` so that it fails.
+- The native library embeds the patched bootstrap through an `.incbin` that the native
+  build does not track. `patchBootstraps` now re-patches when the hook or the patch
+  script changes and touches the including file; before that, a changed hook did not
+  reach the APK until a clean build.
+- Android 17 gives an app in the background no network (`dumpsys netpolicy` shows
+  `blocked=APP_BACKGROUND`). Work that downloads must run in a foreground service, as
+  `SetupService` and Termux's own service do. For testing it means that a command run
+  through `run-as` has network only while the app is on screen and the phone unlocked.
 - Not tested yet: a fresh agent sign-in, adb pairing from inside the app, Termux:API, plugins.
 
 ## Dev helper
@@ -58,6 +118,31 @@ The technique is from hacksynth/termagent (GPL-3.0).
 - **Running a script in an app session:** write a guarded `~/.bash_profile` through
   `run-as`, relaunch the activity, and read the output file back (see the notes above
   on why `run-as` alone is not enough).
+- **After `adb install -r`:** Android 17 reopens the screen the app was showing before
+  the update and clears anything started in the first seconds. Wait about five seconds
+  before `am start -n com.tagkit/.kit.KitActivity`.
+- **The screen locks after 30 seconds** on the test phone, and a locked phone ends any
+  test that taps. Agree with the owner beforehand how the screen stays on.
+- **Termux may be showing a running agent.** Before pasting anything into Termux, look
+  at a screenshot. To get a shell of your own without touching the session on screen:
+  `am start -a android.intent.action.RUN -n com.termux/.app.TermuxActivity
+  --activity-clear-task`, which is what the launcher's "New session" shortcut does.
+  An edge swipe does not open the drawer; the system takes it as Back.
+- **Backing up and restoring the app's data** (done once, compared file by file, no
+  differences): `tar` under `run-as`, with the data sent over plain TCP on the Wi-Fi
+  at about 65 MB/s. The adb connection itself manages 8 MB/s.
+  - Out: `adb exec-out "run-as com.tagkit $PREFIX/bin/tar -cf - -C /data/data/com.tagkit . | cat"`
+    works (without the `| cat` nothing arrives); faster is piping into the system's
+    `nc SERVER PORT` with `nc -l PORT` on the server.
+  - Back, after `pm clear`, when the app has no tar of its own:
+    `sleep 86400 | { nc SERVER PORT; pkill -x sleep; } | run-as com.tagkit /system/bin/tar -x -o -C /data/data/com.tagkit --exclude='./cache*' --exclude='./code_cache*'`
+    with `zstd -dc backup | nc -l -N PORT` on the server. The system's `nc` stops at
+    once if its input is closed, hence the `sleep`. The two cache folders are left for
+    the system to make. Permissions granted to the app survive `pm clear`.
+- **Starting a setup run without tapping:** `am` does not work under `run-as`. Stop the
+  app, write `<map><string name="pending">install:</string></map>` to
+  `shared_prefs/tagkit_setup.xml` through `run-as`, and open the screen: it offers to
+  continue a setup of the two package steps. Delete the file afterwards.
 
 ## Moving data from Termux
 

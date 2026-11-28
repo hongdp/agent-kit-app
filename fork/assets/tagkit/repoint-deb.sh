@@ -8,6 +8,10 @@
 #
 # apt runs this through DPkg::Pre-Install-Pkgs: archive paths arrive on stdin, one per
 # line, after apt has verified them and before dpkg runs.
+#
+# It is installed as $PREFIX/libexec/tagkit/repoint-deb twice: into the bootstrap at
+# build time (fork/patch-bootstrap.sh), and again by setup.sh, so that a fix here
+# reaches a prefix that was unpacked by an older version of the app.
 # The technique comes from hacksynth/termagent (GPL-3.0); this script is a rewrite.
 set -u
 PREFIX=/data/data/com.tagkit/files/usr
@@ -24,6 +28,11 @@ while IFS= read -r deb; do
 	fi
 	[ -d "$work/x/data/data/$FROM_DIR" ] && mv "$work/x/data/data/$FROM_DIR" "$work/x/data/data/$TO"
 	grep -rlaZ "$FROM" "$work/x" 2>/dev/null | xargs -0 -r sed -i "s/$FROM/$TO/g"
+	# A link's target is not file content, so the pass above does not see it. Packages
+	# do ship absolute links into the prefix: apt's trusted keys, CA bundles, terminfo.
+	find "$work/x" -type l -lname "*$FROM_DIR*" -print0 2>/dev/null | while IFS= read -r -d '' link; do
+		target=$(readlink "$link") && ln -sfn "${target//$FROM_DIR/$TO}" "$link"
+	done
 	for s in preinst postinst prerm postrm config; do [ -f "$work/x/DEBIAN/$s" ] && chmod 0755 "$work/x/DEBIAN/$s"; done
 	for f in control md5sums conffiles triggers shlibs symbols; do [ -f "$work/x/DEBIAN/$f" ] && chmod 0644 "$work/x/DEBIAN/$f"; done
 	# -Znone: no recompression, the archive is unpacked again right away.
