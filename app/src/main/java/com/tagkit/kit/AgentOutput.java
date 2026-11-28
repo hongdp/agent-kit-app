@@ -8,9 +8,6 @@ import java.util.regex.Pattern;
 /** Reads the terminal of an agent that the agent service keeps running. */
 final class AgentOutput {
 
-    /** The address Antigravity CLI prints for driving it from a browser. */
-    private static final Pattern BROWSER_LINK = Pattern.compile("https://antigravity\\.google(?:\\.com)?/r/[\\w-]+");
-
     private static final Pattern SAYS_SOMETHING = Pattern.compile("[\\p{L}\\p{N}]");
 
     private AgentOutput() {}
@@ -41,10 +38,13 @@ final class AgentOutput {
             && screen.contains("> Yes, I trust this folder");
     }
 
-    /** The address for driving the agent from a browser, or null if it has printed none. */
-    static String browserLink(String screen) {
+    /**
+     * The address the agent has printed for reaching its sessions on this phone from
+     * elsewhere, or null if it has printed none. The last one counts.
+     */
+    static String remoteLink(String screen, Pattern link) {
         String found = null;
-        Matcher matcher = BROWSER_LINK.matcher(screen);
+        Matcher matcher = link.matcher(screen);
         while (matcher.find()) found = matcher.group();
         return found;
     }

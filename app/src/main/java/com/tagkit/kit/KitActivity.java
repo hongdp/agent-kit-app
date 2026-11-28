@@ -31,6 +31,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.tagkit.R;
 import com.tagkit.app.KitBridge;
 import com.tagkit.app.TermuxActivity;
@@ -41,6 +42,7 @@ import com.tagkit.kit.SetupState.StepState;
 import com.tagkit.kit.SetupState.StepView;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -96,6 +98,8 @@ public final class KitActivity extends AppCompatActivity {
     /** Whether the user has opened the pairing page, and whether it has started a pairing since. */
     private boolean mAdbPageOpen, mAdbPairingStarted;
     private long mDrawnAdbVersion = -1, mDrawnAgentsVersion = -1;
+    /** The agent that is being uninstalled or signed out right now, if any. */
+    private Agent mWorkingOn;
     private boolean mResumed;
     /** The terminal service, bound when the first sign-in is started. */
     private TermuxService mTerminalService;
@@ -120,21 +124,31 @@ public final class KitActivity extends AppCompatActivity {
 
         ViewGroup agents = findViewById(R.id.kit_agents);
         for (Agent agent : Agent.values()) {
-            View row = LayoutInflater.from(this).inflate(R.layout.item_kit_agent, agents, false);
-            CheckBox check = row.findViewById(R.id.kit_agent_check);
-            check.setText(agent.title);
-            // Claude Code is the one the Claude app can drive remotely, so it is the suggestion.
-            check.setChecked(agent == Agent.CLAUDE && agent.supported() && !agent.installed());
-            check.setOnClickListener(v -> drawHome());
-            row.findViewById(R.id.kit_agent_sign_in).setOnClickListener(v -> startSignIn(agent));
-            agents.addView(row);
-            mAgentRows.put(agent, row);
+            View card = LayoutInflater.from(this).inflate(R.layout.item_kit_agent, agents, false);
+            ((TextView) card.findViewById(R.id.kit_agent_name)).setText(agent.title);
+            card.findViewById(R.id.kit_agent_install).setOnClickListener(v -> {
+                if (!agent.installed()) SetupService.install(this, Collections.singletonList(agent));
+                else confirm(getString(R.string.kit_confirm_uninstall, getString(agent.title)), R.string.kit_action_uninstall, () -> {
+                    AgentService.setEnabled(this, agent, false);
+                    work(agent, () -> AgentActions.uninstall(agent));
+                });
+            });
+            card.findViewById(R.id.kit_agent_sign_in).setOnClickListener(v -> {
+                if (!agent.signedIn()) startSignIn(agent);
+                else confirm(getString(R.string.kit_confirm_sign_out, getString(agent.title)), R.string.kit_action_sign_out, () -> {
+                    AgentService.setEnabled(this, agent, false);
+                    work(agent, () -> AgentActions.signOut(getApplicationContext(), agent));
+                });
+            });
+            card.findViewById(R.id.kit_agent_remote).setOnClickListener(v -> {
+                AgentService.setEnabled(this, agent, !AgentService.enabled(this, agent));
+                refresh(true);
+            });
+            card.findViewById(R.id.kit_agent_open).setOnClickListener(v -> openClient(agent));
+            agents.addView(card);
+            mAgentRows.put(agent, card);
         }
 
-        findViewById(R.id.kit_install).setOnClickListener(v -> {
-            List<Agent> chosen = chosenAgents();
-            if (!chosen.isEmpty()) SetupService.install(this, chosen);
-        });
         findViewById(R.id.kit_import).setOnClickListener(v -> SetupService.importFromTermux(this));
         findViewById(R.id.kit_terminal).setOnClickListener(v -> startActivity(new Intent(this, TermuxActivity.class)));
 
@@ -163,23 +177,6 @@ public final class KitActivity extends AppCompatActivity {
         });
         followLog();
 
-        findViewById(R.id.kit_agents_toggle).setOnClickListener(v -> {
-            if (AgentService.enabled(this)) AgentService.stop(this); else AgentService.start(this);
-            refresh(true);
-        });
-        CheckBox agy = findViewById(R.id.kit_agents_agy);
-        agy.setChecked(AgentService.includesAgy(this));
-        agy.setOnClickListener(v -> {
-            AgentService.setIncludesAgy(this, agy.isChecked());
-            // Started while it is on, the service adds or ends the agent.
-            if (AgentService.enabled(this)) AgentService.start(this);
-            refresh(true);
-        });
-        findViewById(R.id.kit_agents_link).setOnClickListener(v -> {
-            for (AgentService.Status status : AgentService.statuses()) {
-                if (status.link != null) openPage(status.link);
-            }
-        });
         findViewById(R.id.kit_agents_battery_allow).setOnClickListener(v -> openSettings(
             new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))));
 
@@ -328,43 +325,21 @@ public final class KitActivity extends AppCompatActivity {
     }
 
     private void drawHome() {
-        boolean anyInstalled = false;
+        ((TextView) findViewById(R.id.kit_intro)).setText(mBootstrapReady ? R.string.kit_intro : R.string.kit_preparing);
+
+        boolean anyRemote = false;
         for (Agent agent : Agent.values()) {
-            View row = mAgentRows.get(agent);
-            CheckBox check = row.findViewById(R.id.kit_agent_check);
-            TextView status = row.findViewById(R.id.kit_agent_status);
-            TextView signIn = row.findViewById(R.id.kit_agent_sign_in);
-            // An agent that is signed in gets the button only if its command can sign in
-            // again; the other kind would start straight into its normal screen.
-            boolean signedIn = agent.installed() && agent.signedIn();
-            signIn.setVisibility(agent.installed() && (!signedIn || agent.signInCommandEnds()) ? View.VISIBLE : View.GONE);
-            signIn.setText(signedIn ? R.string.kit_action_sign_in_again : R.string.kit_action_sign_in);
-            signIn.setEnabled(mBootstrapReady);
-            if (agent.installed()) {
-                anyInstalled = true;
-                String version = agent.version();
-                status.setText(getString(R.string.kit_agent_status,
-                    version == null ? getString(R.string.kit_agent_installed) : getString(R.string.kit_agent_installed_version, version),
-                    getString(signedIn ? R.string.kit_agent_signed_in : R.string.kit_agent_not_signed_in)));
-                check.setChecked(true);
-                check.setEnabled(false);
-            } else if (!agent.supported()) {
-                status.setText(R.string.kit_agent_unsupported);
-                check.setChecked(false);
-                check.setEnabled(false);
-            } else {
-                status.setText(agent.about);
-                check.setEnabled(true);
-            }
+            drawAgent(agent);
+            anyRemote |= AgentService.enabled(this, agent);
         }
 
-        ((TextView) findViewById(R.id.kit_intro)).setText(!mBootstrapReady ? R.string.kit_preparing
-            : anyInstalled ? R.string.kit_intro_installed : R.string.kit_intro);
-        boolean anyInstallable = false;
-        for (Agent agent : Agent.values()) anyInstallable |= agent.supported() && !agent.installed();
-        View install = findViewById(R.id.kit_install);
-        install.setVisibility(anyInstallable ? View.VISIBLE : View.GONE);
-        install.setEnabled(mBootstrapReady && !chosenAgents().isEmpty());
+        // What it means to leave a remote control on, and what Android needs for it:
+        // apps in the background are stopped unless they are exempt from battery
+        // restrictions.
+        findViewById(R.id.kit_agents_about).setVisibility(anyRemote ? View.VISIBLE : View.GONE);
+        boolean exempt = Build.VERSION.SDK_INT < Build.VERSION_CODES.M
+            || ((PowerManager) getSystemService(POWER_SERVICE)).isIgnoringBatteryOptimizations(getPackageName());
+        findViewById(R.id.kit_agents_battery).setVisibility(anyRemote && !exempt ? View.VISIBLE : View.GONE);
 
         // The connection row: once adb is there, which the setup's tools step installs.
         AdbLink.Phase link = AdbLink.get().phase();
@@ -376,8 +351,6 @@ public final class KitActivity extends AppCompatActivity {
         findViewById(R.id.kit_adb_row_set_up).setVisibility(
             link == AdbLink.Phase.CONNECTED || link == AdbLink.Phase.CHECKING || link == AdbLink.Phase.UNKNOWN ? View.GONE : View.VISIBLE);
 
-        drawAgents();
-
         // There is something to import only if Termux is on this phone.
         boolean hasTermux = getPackageManager().getLaunchIntentForPackage(TERMUX_PACKAGE) != null;
         findViewById(R.id.kit_import_offer).setVisibility(hasTermux ? View.VISIBLE : View.GONE);
@@ -385,14 +358,118 @@ public final class KitActivity extends AppCompatActivity {
         findViewById(R.id.kit_terminal).setEnabled(mBootstrapReady);
     }
 
-    /** The agents that are ticked and not installed yet. */
-    private List<Agent> chosenAgents() {
-        List<Agent> chosen = new ArrayList<>();
-        for (Agent agent : Agent.values()) {
-            CheckBox check = mAgentRows.get(agent).findViewById(R.id.kit_agent_check);
-            if (check.isChecked() && agent.supported() && !agent.installed()) chosen.add(agent);
+    /**
+     * An agent's card: one line on its state, and four buttons that each do what is
+     * missing or undo what is there: install or uninstall, sign in or out, remote control
+     * on or off, and the way to where the user talks to the agent.
+     */
+    private void drawAgent(Agent agent) {
+        View card = mAgentRows.get(agent);
+        boolean installed = agent.installed();
+        boolean signedIn = installed && agent.signedIn();
+        boolean remote = AgentService.enabled(this, agent);
+        boolean free = mBootstrapReady && mWorkingOn != agent;
+        AgentService.Status status = null;
+        for (AgentService.Status each : AgentService.statuses()) {
+            if (each.agent == agent) status = each;
         }
-        return chosen;
+
+        StringBuilder state = new StringBuilder();
+        if (!installed) {
+            state.append(getString(agent.supported() ? agent.about : R.string.kit_agent_unsupported));
+        } else {
+            String version = agent.version();
+            state.append(version == null ? getString(R.string.kit_agent_installed) : getString(R.string.kit_agent_installed_version, version));
+            state.append(". ").append(getString(signedIn ? R.string.kit_agent_signed_in : R.string.kit_agent_not_signed_in)).append(".");
+            if (remote) {
+                int running;
+                if (status == null) running = R.string.kit_agents_starting;
+                else switch (status.state) {
+                    case RUNNING: running = R.string.kit_agents_running; break;
+                    case RESTARTING: running = R.string.kit_agents_restarting; break;
+                    case GAVE_UP: running = R.string.kit_agents_gave_up; break;
+                    default: running = R.string.kit_agents_starting; break;
+                }
+                state.append("\n").append(getString(R.string.kit_agents_line, getString(running)));
+            }
+        }
+        ((TextView) card.findViewById(R.id.kit_agent_status)).setText(state);
+
+        TextView install = card.findViewById(R.id.kit_agent_install);
+        install.setText(installed ? R.string.kit_action_uninstall : R.string.kit_action_install);
+        install.setEnabled(free && (installed || agent.supported()));
+
+        TextView signIn = card.findViewById(R.id.kit_agent_sign_in);
+        signIn.setText(signedIn ? R.string.kit_action_sign_out : R.string.kit_action_sign_in);
+        signIn.setEnabled(free && installed);
+
+        TextView remoteButton = card.findViewById(R.id.kit_agent_remote);
+        remoteButton.setText(remote ? R.string.kit_action_remote_off : R.string.kit_action_remote_on);
+        // Off can always be pressed, so that a switch left on is never stuck.
+        remoteButton.setEnabled(free && (remote || signedIn));
+
+        TextView open = card.findViewById(R.id.kit_agent_open);
+        boolean hasApp = agent.clientApp != null && getPackageManager().getLaunchIntentForPackage(agent.clientApp) != null;
+        open.setText(hasApp ? getString(R.string.kit_action_open_app, getString(agent.title).split(" ")[0]) : getString(R.string.kit_action_open_web));
+
+        // The agent's own words while its remote control is on but not simply running:
+        // that is where it says why.
+        String said = remote && status != null && status.state != AgentService.State.RUNNING ? status.said : "";
+        TextView saidView = card.findViewById(R.id.kit_agent_said);
+        saidView.setVisibility(said.isEmpty() ? View.GONE : View.VISIBLE);
+        if (!said.contentEquals(saidView.getText())) saidView.setText(said);
+    }
+
+    /**
+     * Goes to where the user talks to the agent: its app if it has one and the app is on
+     * this phone, else the page its remote control named for this phone, else its
+     * general page.
+     */
+    private void openClient(Agent agent) {
+        Intent app = agent.clientApp == null ? null : getPackageManager().getLaunchIntentForPackage(agent.clientApp);
+        if (app != null) {
+            startActivity(app);
+            return;
+        }
+        String page = agent.clientPage;
+        for (AgentService.Status status : AgentService.statuses()) {
+            if (status.agent == agent && status.link != null) page = status.link;
+        }
+        openPage(page);
+    }
+
+    /** Asks before something is taken away. */
+    private void confirm(String question, int action, Runnable then) {
+        new MaterialAlertDialogBuilder(this)
+            .setMessage(question)
+            .setPositiveButton(action, (dialog, which) -> then.run())
+            .setNegativeButton(android.R.string.cancel, null)
+            .show();
+    }
+
+    /**
+     * Does something to an agent that takes a moment, off the main thread, with the
+     * agent's buttons disabled meanwhile. A failure is shown as it is.
+     *
+     * @param action returns null when it worked, else why it did not
+     */
+    private void work(Agent agent, java.util.concurrent.Callable<String> action) {
+        mWorkingOn = agent;
+        refresh(true);
+        new Thread(() -> {
+            String problem;
+            try {
+                problem = action.call();
+            } catch (Exception e) {
+                problem = e.toString();
+            }
+            String shown = problem;
+            mHandler.post(() -> {
+                mWorkingOn = null;
+                if (shown != null) Toast.makeText(this, shown.isEmpty() ? getString(R.string.kit_error_step) : shown, Toast.LENGTH_LONG).show();
+                refresh(true);
+            });
+        }, "kit-agent-work").start();
     }
 
     /**
@@ -467,59 +544,6 @@ public final class KitActivity extends AppCompatActivity {
         findViewById(R.id.kit_sign_in_retry).setVisibility(state == SignIn.State.FAILED ? View.VISIBLE : View.GONE);
         findViewById(R.id.kit_sign_in_terminal).setVisibility(going ? View.VISIBLE : View.GONE);
         findViewById(R.id.kit_sign_in_cancel).setVisibility(state == SignIn.State.SUCCEEDED ? View.GONE : View.VISIBLE);
-    }
-
-    /** The remote-control block on the first screen: the switch, and how the agents are doing. */
-    private void drawAgents() {
-        boolean possible = mBootstrapReady && Agent.CLAUDE.installed();
-        findViewById(R.id.kit_agents_block).setVisibility(possible ? View.VISIBLE : View.GONE);
-        if (!possible) return;
-
-        boolean on = AgentService.enabled(this);
-        boolean signedIn = Agent.CLAUDE.signedIn();
-        ((TextView) findViewById(R.id.kit_agents_text)).setText(
-            on ? R.string.kit_agents_on : signedIn ? R.string.kit_agents_off : R.string.kit_agents_need_sign_in);
-        TextView toggle = findViewById(R.id.kit_agents_toggle);
-        toggle.setText(on ? R.string.kit_action_agents_stop : R.string.kit_action_agents_start);
-        toggle.setVisibility(on || signedIn ? View.VISIBLE : View.GONE);
-        findViewById(R.id.kit_agents_agy).setVisibility(Agent.AGY.installed() && Agent.AGY.signedIn() ? View.VISIBLE : View.GONE);
-
-        StringBuilder lines = new StringBuilder(), said = new StringBuilder();
-        Agent linked = null;
-        if (on) {
-            for (AgentService.Status status : AgentService.statuses()) {
-                int state;
-                switch (status.state) {
-                    case RUNNING: state = R.string.kit_agents_running; break;
-                    case RESTARTING: state = R.string.kit_agents_restarting; break;
-                    case GAVE_UP: state = R.string.kit_agents_gave_up; break;
-                    default: state = R.string.kit_agents_starting; break;
-                }
-                if (lines.length() > 0) lines.append('\n');
-                lines.append(getString(R.string.kit_agents_line, getString(status.agent.title), getString(state)));
-                if (!status.said.isEmpty()) {
-                    if (said.length() > 0) said.append("\n\n");
-                    said.append(status.said);
-                }
-                if (status.link != null) linked = status.agent;
-            }
-        }
-        TextView statusView = findViewById(R.id.kit_agents_status);
-        statusView.setVisibility(lines.length() > 0 ? View.VISIBLE : View.GONE);
-        statusView.setText(lines);
-        // What is on the agents' terminals: who is connected, or why one keeps ending.
-        TextView saidView = findViewById(R.id.kit_agents_said);
-        saidView.setVisibility(said.length() > 0 ? View.VISIBLE : View.GONE);
-        if (!said.toString().contentEquals(saidView.getText())) saidView.setText(said);
-        TextView link = findViewById(R.id.kit_agents_link);
-        link.setVisibility(linked != null ? View.VISIBLE : View.GONE);
-        if (linked != null) link.setText(getString(R.string.kit_action_agents_link, getString(linked.title)));
-
-        // Android stops apps in the background unless they are exempt from battery
-        // restrictions; a service that is meant to stay needs the exemption.
-        boolean exempt = Build.VERSION.SDK_INT < Build.VERSION_CODES.M
-            || ((PowerManager) getSystemService(POWER_SERVICE)).isIgnoringBatteryOptimizations(getPackageName());
-        findViewById(R.id.kit_agents_battery).setVisibility(on && !exempt ? View.VISIBLE : View.GONE);
     }
 
     /**

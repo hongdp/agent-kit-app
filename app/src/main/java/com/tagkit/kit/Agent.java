@@ -10,15 +10,20 @@ import com.tagkit.shared.termux.TermuxConstants;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.regex.Pattern;
 
 /** An agent the setup can install. */
 enum Agent {
 
     CLAUDE(R.string.kit_agent_claude, R.string.kit_agent_claude_about, SetupStep.CLAUDE, 1500L << 20,
-        "https://(?:[\\w-]+\\.)*(?:claude\\.ai|anthropic\\.com)/\\S+"),
+        "https://(?:[\\w-]+\\.)*(?:claude\\.ai|anthropic\\.com)/\\S+",
+        "https://claude\\.ai/code\\?environment=[\\w-]+", "com.anthropic.claude", "https://claude.ai/code"),
     AGY(R.string.kit_agent_agy, R.string.kit_agent_agy_about, SetupStep.AGY, 500L << 20,
-        "https://(?:[\\w-]+\\.)*(?:google\\.com|antigravity\\.google)/\\S+");
+        "https://(?:[\\w-]+\\.)*(?:google\\.com|antigravity\\.google)/\\S+",
+        "https://antigravity\\.google(?:\\.com)?/r/[\\w-]+", null, "https://antigravity.google.com/");
 
     @StringRes final int title;
     @StringRes final int about;
@@ -27,13 +32,23 @@ enum Agent {
     final long bytesNeeded;
     /** Matches the address of the agent's sign-in page in what its sign-in command prints. */
     final Pattern signInPage;
+    /** Matches the address its remote-control command prints for reaching this phone's sessions. */
+    final Pattern remoteLink;
+    /** The app the user drives the agent from, if there is one; else it is a web page. */
+    @Nullable final String clientApp;
+    /** The web page to drive the agent from when no address for this phone is known. */
+    final String clientPage;
 
-    Agent(@StringRes int title, @StringRes int about, SetupStep step, long bytesNeeded, String signInPage) {
+    Agent(@StringRes int title, @StringRes int about, SetupStep step, long bytesNeeded, String signInPage,
+          String remoteLink, @Nullable String clientApp, String clientPage) {
         this.title = title;
         this.about = about;
         this.step = step;
         this.bytesNeeded = bytesNeeded;
         this.signInPage = Pattern.compile(signInPage);
+        this.remoteLink = Pattern.compile(remoteLink);
+        this.clientApp = clientApp;
+        this.clientPage = clientPage;
     }
 
     /** Whether this phone can run it. Claude Code is only published for 64-bit ARM. */
@@ -143,6 +158,33 @@ enum Agent {
      */
     boolean signedIn() {
         return credentials().length() > 0;
+    }
+
+    /**
+     * What uninstalling removes: the program, not what it has stored. Settings, history
+     * and the sign-in stay where the agent keeps them.
+     */
+    List<File> programFiles() {
+        switch (this) {
+            case CLAUDE:
+                return Arrays.asList(
+                    new File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".local/share/claude-native"),
+                    new File(TermuxConstants.TERMUX_BIN_PREFIX_DIR_PATH, "claude"),
+                    new File(TermuxConstants.TERMUX_BIN_PREFIX_DIR_PATH, "claude-termux-update"));
+            case AGY:
+                return Collections.singletonList(new File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".local/bin/agy"));
+            default:
+                throw new AssertionError(this);
+        }
+    }
+
+    /**
+     * The command that signs the agent out, or null if it has none; then removing
+     * {@link #credentials()} is the way.
+     */
+    @Nullable
+    String[] signOutCommand() {
+        return this == CLAUDE ? new String[]{TermuxConstants.TERMUX_BIN_PREFIX_DIR_PATH + "/claude", "auth", "logout"} : null;
     }
 
     private static File claudeCurrent() {

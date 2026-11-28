@@ -49,11 +49,24 @@ public class AgentOutputTest {
     }
 
     @Test
-    public void findsTheLinkForTheBrowser() {
+    public void findsTheAddressEachAgentGivesForThisPhone() {
         Assert.assertEquals("https://antigravity.google.com/r/a1B2-c3",
-            AgentOutput.browserLink("Remote control ready\n  https://antigravity.google.com/r/a1B2-c3\n"));
-        Assert.assertNull(AgentOutput.browserLink("See https://antigravity.google/docs for help\n"));
-        Assert.assertNull(AgentOutput.browserLink(TRUST_QUESTION));
+            AgentOutput.remoteLink("Open https://antigravity.google.com/r/a1B2-c3 on another device to take over.\n", Agent.AGY.remoteLink));
+        Assert.assertEquals("https://claude.ai/code?environment=env_01AbC",
+            AgentOutput.remoteLink("Continue coding in the Claude mobile app or https://claude.ai/code?environment=env_01AbC\n", Agent.CLAUDE.remoteLink));
+    }
+
+    @Test
+    public void otherAddressesAreNotIt() {
+        Assert.assertNull(AgentOutput.remoteLink("See https://antigravity.google/docs for help\n", Agent.AGY.remoteLink));
+        Assert.assertNull(AgentOutput.remoteLink(TRUST_QUESTION, Agent.CLAUDE.remoteLink));
+        Assert.assertNull(AgentOutput.remoteLink("https://claude.ai/code\n", Agent.CLAUDE.remoteLink));
+    }
+
+    @Test
+    public void theLastAddressCountsAfterARestart() {
+        Assert.assertEquals("https://antigravity.google.com/r/second",
+            AgentOutput.remoteLink("https://antigravity.google.com/r/first\nhttps://antigravity.google.com/r/second\n", Agent.AGY.remoteLink));
     }
 
     @Test
