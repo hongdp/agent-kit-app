@@ -53,6 +53,12 @@ final class Adb {
         return run(context, "devices");
     }
 
+    /** Drops every connection and ends the adb server, so that nothing here can operate the phone. */
+    static void shutDown(Context context) {
+        run(context, "disconnect");
+        run(context, "kill-server");
+    }
+
     /**
      * @return what the command printed; if it could not be run or did not end in time,
      * a line that says so

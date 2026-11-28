@@ -182,8 +182,14 @@ public final class KitActivity extends AppCompatActivity {
             String page = UpdateCheck.page(this);
             if (page != null) openPage(page);
         });
-        findViewById(R.id.kit_agents_battery_allow).setOnClickListener(v -> openSettings(
-            new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))));
+        // Asking for the exemption is a dialog; taking it back is only possible in Settings.
+        findViewById(R.id.kit_agents_battery_allow).setOnClickListener(v -> openSettings(batteryExempt()
+            ? new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            : new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))));
+        findViewById(R.id.kit_adb_toggle).setOnClickListener(v -> {
+            AdbLink.get().setEnabled(this, !AdbLink.enabled(this));
+            refresh(true);
+        });
 
         View.OnClickListener checkAdb = v -> {
             mAdbPageOpen = true;
@@ -266,6 +272,9 @@ public final class KitActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         mResumed = true;
+        // Coming back from a system dialog or from Settings does not restart this screen,
+        // and what was decided there (the battery exemption, for one) has to show.
+        refresh(true);
         // The port of wireless debugging changes; looking again gets the connection back.
         // Only while this screen is really in front, which it is not behind the lock
         // screen: Android gives an app in the background no network, not even to
@@ -299,6 +308,11 @@ public final class KitActivity extends AppCompatActivity {
     protected void onDestroy() {
         super.onDestroy();
         if (mTerminalConnection != null) unbindService(mTerminalConnection);
+    }
+
+    private boolean batteryExempt() {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.M
+            || ((PowerManager) getSystemService(POWER_SERVICE)).isIgnoringBatteryOptimizations(getPackageName());
     }
 
     private boolean inFront() {
@@ -351,19 +365,24 @@ public final class KitActivity extends AppCompatActivity {
         // apps in the background are stopped unless they are exempt from battery
         // restrictions.
         findViewById(R.id.kit_agents_about).setVisibility(anyRemote ? View.VISIBLE : View.GONE);
-        boolean exempt = Build.VERSION.SDK_INT < Build.VERSION_CODES.M
-            || ((PowerManager) getSystemService(POWER_SERVICE)).isIgnoringBatteryOptimizations(getPackageName());
-        findViewById(R.id.kit_agents_battery).setVisibility(anyRemote && !exempt ? View.VISIBLE : View.GONE);
+        // The line says how it is either way, with the button that changes it.
+        boolean exempt = batteryExempt();
+        findViewById(R.id.kit_agents_battery).setVisibility(anyRemote ? View.VISIBLE : View.GONE);
+        ((TextView) findViewById(R.id.kit_agents_battery_text)).setText(exempt ? R.string.kit_agents_battery_allowed : R.string.kit_agents_battery);
+        ((TextView) findViewById(R.id.kit_agents_battery_allow)).setText(exempt ? R.string.kit_action_agents_battery_settings : R.string.kit_action_agents_battery);
 
-        // The connection row: once adb is there, which the setup's tools step installs.
+        // The adb card: once adb is there, which the setup's tools step installs.
+        boolean adbOn = AdbLink.enabled(this);
         AdbLink.Phase link = AdbLink.get().phase();
         findViewById(R.id.kit_adb_row).setVisibility(mBootstrapReady && Adb.installed() ? View.VISIBLE : View.GONE);
         ((TextView) findViewById(R.id.kit_adb_row_text)).setText(
-            link == AdbLink.Phase.CONNECTED ? R.string.kit_adb_row_connected
-                : link == AdbLink.Phase.CHECKING || link == AdbLink.Phase.UNKNOWN ? R.string.kit_adb_row_checking
-                : R.string.kit_adb_row_disconnected);
-        findViewById(R.id.kit_adb_row_set_up).setVisibility(
-            link == AdbLink.Phase.CONNECTED || link == AdbLink.Phase.CHECKING || link == AdbLink.Phase.UNKNOWN ? View.GONE : View.VISIBLE);
+            !adbOn ? R.string.kit_adb_row_off
+                : link == AdbLink.Phase.CONNECTED ? R.string.kit_adb_row_connected
+                : link == AdbLink.Phase.DISCONNECTED ? R.string.kit_adb_row_disconnected
+                : R.string.kit_adb_row_checking);
+        ((TextView) findViewById(R.id.kit_adb_toggle)).setText(adbOn ? R.string.kit_action_adb_off : R.string.kit_action_adb_on);
+        // Setting up is what is left to do when it is on and there is no connection.
+        findViewById(R.id.kit_adb_row_set_up).setEnabled(adbOn && link == AdbLink.Phase.DISCONNECTED);
 
         // There is something to import only if Termux is on this phone.
         boolean hasTermux = getPackageManager().getLaunchIntentForPackage(TERMUX_PACKAGE) != null;
