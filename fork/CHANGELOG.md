@@ -3,7 +3,7 @@
 What each release of Agent Kit adds on top of Termux. The newest is first. The release
 workflow takes the notes of a release from the section named after its version.
 
-## Unreleased
+## 0.1.0
 
 - First screen in place of the terminal: a card for each agent (Claude Code,
   Antigravity CLI, Codex CLI) with Install / Uninstall, Sign in / Sign out, Remote on /

@@ -104,8 +104,8 @@ g.write_text(s)
 p = root / "gradle.properties"; t = p.read_text()
 assert "kitVersion" not in t
 p.write_text(t + """
-# tagkit: Agent Kit's own version, as major.minor.patch. 0.0.0 means no release has been
-# made; the release workflow sets it from the tag.
-kitVersion=0.0.0
+# tagkit: Agent Kit's own version, as major.minor.patch: the latest release, which is what
+# a build from source then calls itself. The release workflow sets it from the tag.
+kitVersion=0.1.0
 """)
 print("wired")
