@@ -3,10 +3,13 @@ package com.tagkit.kit;
 import androidx.annotation.Nullable;
 
 import com.tagkit.app.TermuxService;
+import com.tagkit.shared.logger.Logger;
 import com.tagkit.shared.termux.TermuxConstants;
 import com.tagkit.shared.termux.shell.command.runner.terminal.TermuxSession;
 import com.tagkit.terminal.TerminalSession;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -75,6 +78,19 @@ final class SignIn {
     @Nullable
     static SignIn start(TermuxService service, Agent agent) {
         if (sCurrent != null) sCurrent.end();
+
+        if (agent == Agent.CODEX) {
+            // Keep the login helper up to date even if Codex was imported or installed in a terminal.
+            File helper = new File(service.getFilesDir(), "tagkit/codex/login.sh");
+            try {
+                File dir = helper.getParentFile();
+                if (dir != null && !dir.isDirectory() && !dir.mkdirs()) throw new IOException("cannot create " + dir);
+                KitAssets.copy(service.getAssets(), "tagkit/codex/login.sh", helper);
+            } catch (IOException e) {
+                Logger.logStackTraceWithMessage("SignIn", "Cannot copy Codex login helper", e);
+                return null;
+            }
+        }
 
         // The screen opens the page when the address appears, so that it happens once and
         // while this app is in front. BROWSER keeps the command from opening it as well.

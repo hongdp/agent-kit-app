@@ -35,7 +35,7 @@ Done and tested on a Pixel 10 Pro Fold (Android 17):
 
 - The renamed app builds, installs next to Termux and completes its bootstrap.
 - Official Termux packages install through the repoint hook, including the glibc repo.
-- Claude Code and Antigravity CLI run inside the app.
+- Claude Code, Antigravity CLI, and Codex CLI run inside the app.
 - Data migration from Termux (`fork/migrate/`), tested with a real 2 GB home directory.
 - CI builds the debug APK on every push to `main`.
 

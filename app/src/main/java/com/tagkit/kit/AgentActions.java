@@ -16,6 +16,7 @@ import java.util.Collections;
 final class AgentActions {
 
     private static final long SIGN_OUT_TIMEOUT_MS = 30_000;
+    private static final long UNINSTALL_TIMEOUT_MS = 120_000;
 
     private AgentActions() {}
 
@@ -26,7 +27,13 @@ final class AgentActions {
      * @return null if it is gone, else why not
      */
     @Nullable
-    static String uninstall(Agent agent) {
+    static String uninstall(Context context, Agent agent) {
+        String[] command = agent.uninstallCommand();
+        if (command != null) {
+            String said = KitProcess.run(context, UNINSTALL_TIMEOUT_MS,
+                Collections.singletonMap("DEBIAN_FRONTEND", "noninteractive"), Arrays.asList(command));
+            return agent.installed() ? said.trim() : null;
+        }
         try {
             for (File file : agent.programFiles()) delete(file);
         } catch (IOException e) {

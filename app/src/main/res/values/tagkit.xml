@@ -56,6 +56,8 @@
     <string name="kit_agent_claude_about">Anthropic\'s agent. Needs a Claude subscription and about 1 GB of storage.</string>
     <string name="kit_agent_agy">Antigravity CLI</string>
     <string name="kit_agent_agy_about">Google\'s Gemini agent. Needs a Google account.</string>
+    <string name="kit_agent_codex">Codex CLI</string>
+    <string name="kit_agent_codex_about">OpenAI\'s agent. Needs a ChatGPT account and about 400 MB of storage.</string>
     <string name="kit_agent_installed">Installed</string>
     <string name="kit_agent_installed_version">Installed, version %1$s</string>
     <string name="kit_agent_unsupported">Needs a phone with a 64-bit ARM processor.</string>
@@ -67,7 +69,11 @@
     <string name="kit_confirm_sign_out">Sign %1$s out on this phone?</string>
     <string name="kit_action_remote_on">Remote on</string>
     <string name="kit_action_remote_off">Remote off</string>
-    <!-- The first word of the agent's name: "Open Claude app" -->
+    <string name="kit_action_pair_device">Pair device</string>
+    <string name="kit_action_pairing">Getting pairing code…</string>
+    <string name="kit_action_copy_code">Copy</string>
+    <string name="kit_codex_pair_hint">In ChatGPT → Codex → Remote, add a device manually and enter this code:</string>
+    <!-- The client app's name: "Open Claude app", "Open ChatGPT app" -->
     <string name="kit_action_open_app">Open %1$s app</string>
     <string name="kit_action_open_web">Open web page</string>
     <string name="kit_action_import">Import from Termux</string>
@@ -90,7 +96,7 @@
     <string name="kit_action_adb_set_up">Set up</string>
 
     <string name="kit_action_agents_stop">Turn off</string>
-    <string name="kit_agents_about">While an agent\'s remote control is on, it can be reached from your other devices, also after a restart of this phone: Claude Code in the Claude app under Code, Antigravity CLI on its web page. Claude Code sessions run in auto mode: it runs what it judges safe and asks about the rest. The phone stays awake enough to answer, which uses battery.</string>
+    <string name="kit_agents_about">While an agent\'s remote control is on, it can be reached from your other devices, also after a restart of this phone: Claude Code in the Claude app under Code, Antigravity CLI on its web page, Codex CLI in the ChatGPT app or on chatgpt.com/codex. Claude Code sessions run in auto mode: it runs what it judges safe and asks about the rest. The phone stays awake enough to answer, which uses battery.</string>
     <!-- One of the states below -->
     <string name="kit_agents_line">Remote control: %1$s</string>
     <string name="kit_agents_starting">starting</string>
@@ -175,6 +181,7 @@
     <string name="kit_step_tools">Install tools</string>
     <string name="kit_step_claude">Install Claude Code</string>
     <string name="kit_step_agy">Install Antigravity CLI</string>
+    <string name="kit_step_codex">Install Codex CLI</string>
     <string name="kit_step_import">Restore settings and packages</string>
 
     <!-- One per error code: the "@@error" codes in fork/assets/tagkit and SetupService.ERROR_*. -->
@@ -186,6 +193,8 @@
     <string name="kit_error_arch">Claude Code needs a phone with a 64-bit ARM processor.</string>
     <string name="kit_error_claude">Claude Code could not be downloaded, or it did not start.</string>
     <string name="kit_error_agy">Antigravity CLI could not be installed, or it did not start.</string>
+    <string name="kit_error_codex_arch">Codex CLI needs a phone with a 64-bit processor.</string>
+    <string name="kit_error_codex">Codex CLI could not be installed, or it did not start.</string>
     <string name="kit_error_space">There is not enough free storage.</string>
     <string name="kit_error_space_details">Free: %1$s. Needed: about %2$s.</string>
     <string name="kit_error_transfer">The transfer from Termux stopped before it was complete. Nothing in Termux was changed. Try again to get a new command.</string>
