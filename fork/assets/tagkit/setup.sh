@@ -29,6 +29,11 @@ base)
 		while IFS= read -r -d '' link; do
 			target=$(readlink "$link") && ln -sfn "/data/data/com.tagkit/${target#/data/data/com.termux/}" "$link"
 		done
+	# Until this version the "am" command was pointed at a Java class that does not
+	# exist under this app's id; see repoint-deb.sh.
+	if grep -q 'com\.tagkit\.termuxam' "$PREFIX/bin/am" 2>/dev/null; then
+		sed -i 's/com\.tagkit\.termuxam/com.termux.termuxam/g' "$PREFIX/bin/am" || fail bootstrap
+	fi
 	# Finish whatever an interrupted earlier run left half installed.
 	dpkg --configure -a || fail apt
 	step "Checking for updates"
