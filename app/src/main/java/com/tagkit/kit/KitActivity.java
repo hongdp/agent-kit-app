@@ -1,16 +1,22 @@
 package com.tagkit.kit;
 
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.ComponentName;
 import android.content.Intent;
+import android.content.ServiceConnection;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.IBinder;
 import android.os.Looper;
 import android.text.format.Formatter;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -21,8 +27,9 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 
 import com.tagkit.R;
-import com.tagkit.app.KitBootstrap;
+import com.tagkit.app.KitBridge;
 import com.tagkit.app.TermuxActivity;
+import com.tagkit.app.TermuxService;
 import com.tagkit.kit.SetupState.Phase;
 import com.tagkit.kit.SetupState.Snapshot;
 import com.tagkit.kit.SetupState.StepState;
@@ -38,11 +45,13 @@ import java.util.Map;
  * Termux, without the user touching a terminal.
  *
  * The work is done by {@link SetupService}; this screen starts it and draws
- * {@link SetupState}, in one of three groups of views:
+ * {@link SetupState}. Signing an agent in is {@link SignIn}. One of four groups of views
+ * is visible at a time:
  * <ul>
- * <li>home: what is installed, what can be installed, and the way into the terminal</li>
+ * <li>home: what is installed and signed in, what can be, and the way into the terminal</li>
  * <li>waiting: the command to paste into Termux, until its data has arrived</li>
  * <li>progress: the steps, and the error or the confirmation at the end</li>
+ * <li>sign-in: waiting for the user to sign in on the page that was opened for them</li>
  * </ul>
  */
 public final class KitActivity extends AppCompatActivity {
@@ -50,6 +59,8 @@ public final class KitActivity extends AppCompatActivity {
     private static final String TERMUX_PACKAGE = "com.termux";
     private static final int REFRESH_INTERVAL_MS = 200;
     private static final int MAX_CONTENT_WIDTH_DP = 560;
+    /** How much of the sign-in command's output to show: after it failed, and after a code was sent. */
+    private static final int FAILURE_LINES = 4, CODE_REPLY_LINES = 2;
 
     private static volatile boolean sVisible;
 
@@ -62,7 +73,8 @@ public final class KitActivity extends AppCompatActivity {
     private final Runnable mRefresh = new Runnable() {
         @Override
         public void run() {
-            refresh(false);
+            // A sign-in has no change counter to wait for: its state is on a terminal's screen.
+            refresh(SignIn.current() != null);
             mHandler.postDelayed(this, REFRESH_INTERVAL_MS);
         }
     };
@@ -73,7 +85,12 @@ public final class KitActivity extends AppCompatActivity {
     /** Whether the page keeps the newest log line in view; off while the user has scrolled up to read. */
     private boolean mFollowLog;
 
-    private View mHome, mWaiting, mProgress;
+    private View mHome, mWaiting, mProgress, mSignIn;
+    /** The terminal service, bound when the first sign-in is started. */
+    private TermuxService mTerminalService;
+    private ServiceConnection mTerminalConnection;
+    /** What the sign-in group last showed as the agent's words, to leave the text alone while it is the same. */
+    private String mDrawnSaid;
     private final Map<Agent, View> mAgentRows = new EnumMap<>(Agent.class);
     private final List<View> mStepRows = new ArrayList<>();
     private List<StepView> mDrawnSteps;
@@ -86,6 +103,7 @@ public final class KitActivity extends AppCompatActivity {
         mHome = findViewById(R.id.kit_home);
         mWaiting = findViewById(R.id.kit_waiting);
         mProgress = findViewById(R.id.kit_progress);
+        mSignIn = findViewById(R.id.kit_sign_in);
         limitContentWidth();
 
         ViewGroup agents = findViewById(R.id.kit_agents);
@@ -96,6 +114,7 @@ public final class KitActivity extends AppCompatActivity {
             // Claude Code is the one the Claude app can drive remotely, so it is the suggestion.
             check.setChecked(agent == Agent.CLAUDE && agent.supported() && !agent.installed());
             check.setOnClickListener(v -> drawHome());
+            row.findViewById(R.id.kit_agent_sign_in).setOnClickListener(v -> startSignIn(agent));
             agents.addView(row);
             mAgentRows.put(agent, row);
         }
@@ -132,9 +151,35 @@ public final class KitActivity extends AppCompatActivity {
         });
         followLog();
 
+        findViewById(R.id.kit_sign_in_open).setOnClickListener(v -> {
+            SignIn signIn = SignIn.current();
+            if (signIn != null && signIn.page() != null) openPage(signIn.page());
+        });
+        findViewById(R.id.kit_sign_in_submit).setOnClickListener(v -> {
+            EditText code = findViewById(R.id.kit_sign_in_code);
+            SignIn signIn = SignIn.current();
+            if (signIn != null && code.getText().length() > 0) {
+                signIn.submitCode(code.getText().toString());
+                code.setText("");
+            }
+        });
+        // The sign-in runs in a terminal session, so the terminal shows it as it is.
+        findViewById(R.id.kit_sign_in_terminal).setOnClickListener(v -> startActivity(new Intent(this, TermuxActivity.class)));
+        View.OnClickListener leaveSignIn = v -> {
+            SignIn signIn = SignIn.current();
+            if (signIn != null) signIn.end();
+            refresh(true);
+        };
+        findViewById(R.id.kit_sign_in_cancel).setOnClickListener(leaveSignIn);
+        findViewById(R.id.kit_sign_in_done).setOnClickListener(leaveSignIn);
+        findViewById(R.id.kit_sign_in_retry).setOnClickListener(v -> {
+            SignIn signIn = SignIn.current();
+            if (signIn != null) startSignIn(signIn.agent);
+        });
+
         // Nothing can run before the bootstrap packages are unpacked. This shows its own
         // progress, and its own dialog if it fails.
-        KitBootstrap.ensureInstalled(this, () -> {
+        KitBridge.ensureBootstrapInstalled(this, () -> {
             mBootstrapReady = true;
             SetupService.restoreInterrupted(this);
             refresh(true);
@@ -156,6 +201,12 @@ public final class KitActivity extends AppCompatActivity {
         mHandler.removeCallbacks(mRefresh);
     }
 
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (mTerminalConnection != null) unbindService(mTerminalConnection);
+    }
+
     /** Draws the current state, unless nothing has changed since the last time. */
     private void refresh(boolean force) {
         SetupState state = SetupState.get();
@@ -164,12 +215,16 @@ public final class KitActivity extends AppCompatActivity {
         mDrawnVersion = s.version;
 
         boolean waiting = s.phase == Phase.WAITING || s.phase == Phase.RECEIVING;
-        boolean home = s.phase == Phase.IDLE;
+        // A sign-in can only be started from home, so it is what home gives way to.
+        SignIn signIn = s.phase == Phase.IDLE ? SignIn.current() : null;
+        boolean home = s.phase == Phase.IDLE && signIn == null;
         mHome.setVisibility(home ? View.VISIBLE : View.GONE);
         mWaiting.setVisibility(waiting ? View.VISIBLE : View.GONE);
-        mProgress.setVisibility(!home && !waiting ? View.VISIBLE : View.GONE);
+        mSignIn.setVisibility(signIn != null ? View.VISIBLE : View.GONE);
+        mProgress.setVisibility(!home && !waiting && signIn == null ? View.VISIBLE : View.GONE);
 
-        if (home) drawHome();
+        if (signIn != null) drawSignIn(signIn);
+        else if (home) drawHome();
         else if (waiting) drawWaiting(s);
         else drawProgress(s);
     }
@@ -180,11 +235,19 @@ public final class KitActivity extends AppCompatActivity {
             View row = mAgentRows.get(agent);
             CheckBox check = row.findViewById(R.id.kit_agent_check);
             TextView status = row.findViewById(R.id.kit_agent_status);
+            TextView signIn = row.findViewById(R.id.kit_agent_sign_in);
+            // An agent that is signed in gets the button only if its command can sign in
+            // again; the other kind would start straight into its normal screen.
+            boolean signedIn = agent.installed() && agent.signedIn();
+            signIn.setVisibility(agent.installed() && (!signedIn || agent.signInCommandEnds()) ? View.VISIBLE : View.GONE);
+            signIn.setText(signedIn ? R.string.kit_action_sign_in_again : R.string.kit_action_sign_in);
+            signIn.setEnabled(mBootstrapReady);
             if (agent.installed()) {
                 anyInstalled = true;
                 String version = agent.version();
-                status.setText(version == null ? getString(R.string.kit_agent_installed)
-                    : getString(R.string.kit_agent_installed_version, version));
+                status.setText(getString(R.string.kit_agent_status,
+                    version == null ? getString(R.string.kit_agent_installed) : getString(R.string.kit_agent_installed_version, version),
+                    getString(signedIn ? R.string.kit_agent_signed_in : R.string.kit_agent_not_signed_in)));
                 check.setChecked(true);
                 check.setEnabled(false);
             } else if (!agent.supported()) {
@@ -199,8 +262,6 @@ public final class KitActivity extends AppCompatActivity {
 
         ((TextView) findViewById(R.id.kit_intro)).setText(!mBootstrapReady ? R.string.kit_preparing
             : anyInstalled ? R.string.kit_intro_installed : R.string.kit_intro);
-        findViewById(R.id.kit_next).setVisibility(anyInstalled ? View.VISIBLE : View.GONE);
-
         boolean anyInstallable = false;
         for (Agent agent : Agent.values()) anyInstallable |= agent.supported() && !agent.installed();
         View install = findViewById(R.id.kit_install);
@@ -222,6 +283,88 @@ public final class KitActivity extends AppCompatActivity {
             if (check.isChecked() && agent.supported() && !agent.installed()) chosen.add(agent);
         }
         return chosen;
+    }
+
+    /**
+     * Starts the agent's sign-in command and shows the sign-in group. The command runs in
+     * a session of the terminal service, which is bound on the first use.
+     */
+    private void startSignIn(Agent agent) {
+        if (mTerminalService == null) {
+            Intent service = new Intent(this, TermuxService.class);
+            // Started as well as bound, as the terminal does it, so that the command goes
+            // on while this screen is behind the browser.
+            startService(service);
+            mTerminalConnection = new ServiceConnection() {
+                @Override
+                public void onServiceConnected(ComponentName name, IBinder binder) {
+                    mTerminalService = KitBridge.serviceFrom(binder);
+                    startSignIn(agent);
+                }
+
+                @Override
+                public void onServiceDisconnected(ComponentName name) {
+                    mTerminalService = null;
+                }
+            };
+            if (!bindService(service, mTerminalConnection, 0)) {
+                mTerminalConnection = null;
+                Toast.makeText(this, R.string.kit_sign_in_no_start, Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        if (SignIn.start(mTerminalService, agent) == null) {
+            Toast.makeText(this, R.string.kit_sign_in_no_start, Toast.LENGTH_LONG).show();
+        }
+        mDrawnSaid = null;
+        ((EditText) findViewById(R.id.kit_sign_in_code)).setText("");
+        refresh(true);
+    }
+
+    private void drawSignIn(SignIn signIn) {
+        signIn.update();
+        SignIn.State state = signIn.state();
+        boolean going = state == SignIn.State.STARTING || state == SignIn.State.WAITING;
+        String agent = getString(signIn.agent.title);
+
+        ((TextView) findViewById(R.id.kit_sign_in_title)).setText(getString(R.string.kit_sign_in_title, agent));
+        findViewById(R.id.kit_sign_in_going).setVisibility(going ? View.VISIBLE : View.GONE);
+        ((TextView) findViewById(R.id.kit_sign_in_status)).setText(
+            state == SignIn.State.STARTING ? R.string.kit_sign_in_starting : R.string.kit_sign_in_waiting);
+        findViewById(R.id.kit_sign_in_open).setEnabled(signIn.page() != null);
+        // Opened once, as soon as the address is known; the button is for opening it again.
+        if (going && sVisible && signIn.takePageToOpen()) openPage(signIn.page());
+
+        TextView result = findViewById(R.id.kit_sign_in_result);
+        result.setVisibility(going ? View.GONE : View.VISIBLE);
+        result.setText(state == SignIn.State.SUCCEEDED ? getString(R.string.kit_sign_in_succeeded, agent)
+            : getString(R.string.kit_sign_in_failed));
+
+        // The command's own words, where they tell the user something this screen does
+        // not: why it gave up, or what it made of a code. While it merely waits, they
+        // would only repeat the steps above.
+        String said = !signIn.agent.signInOutputIsLines() ? ""
+            : state == SignIn.State.FAILED ? signIn.lastLines(FAILURE_LINES)
+            : going && signIn.codeSubmitted() ? signIn.lastLines(CODE_REPLY_LINES) : "";
+        TextView saidView = findViewById(R.id.kit_sign_in_said);
+        saidView.setVisibility(said.isEmpty() ? View.GONE : View.VISIBLE);
+        if (!said.equals(mDrawnSaid)) {
+            saidView.setText(said);
+            mDrawnSaid = said;
+        }
+
+        findViewById(R.id.kit_sign_in_done).setVisibility(state == SignIn.State.SUCCEEDED ? View.VISIBLE : View.GONE);
+        findViewById(R.id.kit_sign_in_retry).setVisibility(state == SignIn.State.FAILED ? View.VISIBLE : View.GONE);
+        findViewById(R.id.kit_sign_in_terminal).setVisibility(going ? View.VISIBLE : View.GONE);
+        findViewById(R.id.kit_sign_in_cancel).setVisibility(state == SignIn.State.SUCCEEDED ? View.GONE : View.VISIBLE);
+    }
+
+    private void openPage(String address) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(address)));
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, R.string.kit_sign_in_no_browser, Toast.LENGTH_LONG).show();
+        }
     }
 
     private void drawWaiting(Snapshot s) {

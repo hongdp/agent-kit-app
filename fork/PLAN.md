@@ -47,7 +47,10 @@ import through the screen was started but not run to the end, and one fix to the
 view has not been looked at on the phone. For the wipe, the test install was backed up
 and restored afterwards; README.md has the commands.
 
-Not started: steps 2 to 6. Apart from the first screen, the app still looks and
+Built, partly tested (2026-11-27): sign-in from the first screen, step 2. README.md,
+"Signing in", has how it works and what was checked.
+
+Not started: steps 3 to 6. Apart from the first screen, the app still looks and
 behaves like Termux.
 
 ## What to build next, in order
@@ -72,9 +75,10 @@ behaves like Termux.
      `nc` into the app; the user still pastes one command into Termux).
    - Show progress and a readable error when a step fails, with a way to retry.
 2. **Sign-in.** Both agents sign in through a terminal flow that opens a browser and
-   takes a pasted code. First version: show that flow in an embedded terminal view
-   inside the wizard. Not tested yet on a fresh install (the test install got its
-   sign-in through migration).
+   takes a pasted code. *Built, by the owner's choice as buttons and a field and not
+   as an embedded terminal; the terminal is the fallback. What is left:* see a sign-in
+   through to the "signed in" screen for each agent, on an install that is not signed
+   in; the other points listed under "Signing in" in README.md.
 3. **Wireless debugging pairing.** A screen that walks the user through Developer
    options, takes the pairing code from a notification input (as Shizuku does), and
    finds the pairing and connect ports with Android's `NsdManager`

@@ -41,6 +41,7 @@ kit = '''        <!-- tagkit: the setup screen is what the launcher opens; the t
             android:label="@string/application_name"
             android:resizeableActivity="true"
             android:theme="@style/Theme.Kit"
+            android:windowSoftInputMode="adjustResize"
             tools:targetApi="n">
 ''' + launcher + '''        </activity>
 
