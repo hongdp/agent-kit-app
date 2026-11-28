@@ -7,6 +7,8 @@ wire-build.py; everything else it needs is in files that upstream does not have.
      terminal, and its service is declared.
   2. app/build.gradle: the scripts in fork/assets are packaged as assets. They stay under
      fork/ because rename.sh must never touch them (one of them runs in Termux).
+  3. app/build.gradle and gradle.properties: Agent Kit's own version, and the release
+     key taken from the environment.
 """
 import pathlib, sys
 root = pathlib.Path(sys.argv[1])
@@ -86,5 +88,19 @@ s = s.replace(anchor, anchor + '''
     // tagkit: the scripts the setup screen runs
     sourceSets.main.assets.srcDirs += new File(rootDir, "fork/assets")
 ''')
+
+# 3. app/build.gradle: Agent Kit's version behind Termux's, and the owner's release key
+#    from the environment.
+for old, new in (('        versionCode 118\n        versionName "0.118.0"\n', '        // tagkit: Termux\'s version stays in front, because packages read it as TERMUX_VERSION\n        // and compare it; Agent Kit\'s own version follows it. The code grows with both.\n        def kit = (project.properties.kitVersion as String).tokenize(\'.\').collect { it as int }\n        versionCode 118 * 1000000 + kit[0] * 10000 + kit[1] * 100 + kit[2]\n        versionName "0.118.0+kit." + project.properties.kitVersion\n        buildConfigField "String", "KIT_VERSION", "\\"" + project.properties.kitVersion + "\\""\n'), ("    signingConfigs {\n        debug {\n            storeFile file('testkey_untrusted.jks')\n            keyAlias 'alias'\n            storePassword 'xrj45yWGLbsO7W0v'\n            keyPassword 'xrj45yWGLbsO7W0v'\n        }\n    }\n\n    buildTypes {\n        release {\n            minifyEnabled true\n", '    signingConfigs {\n        debug {\n            storeFile file(\'testkey_untrusted.jks\')\n            keyAlias \'alias\'\n            storePassword \'xrj45yWGLbsO7W0v\'\n            keyPassword \'xrj45yWGLbsO7W0v\'\n        }\n        // tagkit: the release key is the owner\'s and is not in the repository. It comes\n        // from the environment; without it the release build is left unsigned.\n        release {\n            if (System.getenv("TAGKIT_RELEASE_STORE_FILE")) {\n                storeFile file(System.getenv("TAGKIT_RELEASE_STORE_FILE"))\n                storePassword System.getenv("TAGKIT_RELEASE_STORE_PASSWORD")\n                keyAlias System.getenv("TAGKIT_RELEASE_KEY_ALIAS")\n                keyPassword System.getenv("TAGKIT_RELEASE_KEY_PASSWORD")\n            }\n        }\n    }\n\n    buildTypes {\n        release {\n            if (System.getenv("TAGKIT_RELEASE_STORE_FILE")) signingConfig signingConfigs.release\n            minifyEnabled true\n')):
+    assert s.count(old) == 1
+    s = s.replace(old, new)
 g.write_text(s)
+
+p = root / "gradle.properties"; t = p.read_text()
+assert "kitVersion" not in t
+p.write_text(t + """
+# tagkit: Agent Kit's own version, as major.minor.patch. 0.0.0 means no release has been
+# made; the release workflow sets it from the tag.
+kitVersion=0.0.0
+""")
 print("wired")

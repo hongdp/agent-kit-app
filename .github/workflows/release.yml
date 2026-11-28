@@ -1,0 +1,63 @@
+name: Release
+
+# Builds the signed APKs and publishes a GitHub release when a tag like v0.1.0 is pushed.
+# The version comes from the tag. The notes come from the section of fork/CHANGELOG.md
+# named after the version.
+#
+# Needs four repository secrets, which only the owner can set:
+#   RELEASE_KEYSTORE_BASE64   the keystore file, base64-encoded
+#   RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Release notes from the changelog
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          awk -v h="## $version" '$0 == h { on = 1; next } on && /^## / { exit } on' fork/CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "fork/CHANGELOG.md has no section \"## $version\"" >&2
+            exit 1
+          fi
+      - name: Test the setup code
+        run: ./gradlew --no-daemon :app:testDebugUnitTest --tests 'com.tagkit.kit.*'
+      - name: Build the signed release APKs
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          TAGKIT_RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          TAGKIT_RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          TAGKIT_RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          TERMUX_SPLIT_APKS_FOR_RELEASE_BUILDS: '1'
+        run: |
+          if [ -z "$RELEASE_KEYSTORE_BASE64" ]; then
+            echo "The release key is not set up: add the four secrets named at the top of this file." >&2
+            exit 1
+          fi
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          export TAGKIT_RELEASE_STORE_FILE="$RUNNER_TEMP/release.jks"
+          ./gradlew --no-daemon assembleRelease -PkitVersion="${GITHUB_REF_NAME#v}"
+          rm -f "$RUNNER_TEMP/release.jks"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          cd app/build/outputs/apk/release
+          for abi in arm64-v8a universal; do
+            cp termux-app_apt-android-7-release_"$abi".apk "$RUNNER_TEMP/agent-kit-$version-$abi.apk"
+          done
+          cd "$GITHUB_WORKSPACE"
+          gh release create "$GITHUB_REF_NAME" --title "Agent Kit $version" --notes-file notes.md \
+            "$RUNNER_TEMP/agent-kit-$version-arm64-v8a.apk" "$RUNNER_TEMP/agent-kit-$version-universal.apk"
