@@ -11,6 +11,8 @@ final class AgentOutput {
     /** The address Antigravity CLI prints for driving it from a browser. */
     private static final Pattern BROWSER_LINK = Pattern.compile("https://antigravity\\.google(?:\\.com)?/r/[\\w-]+");
 
+    private static final Pattern SAYS_SOMETHING = Pattern.compile("[\\p{L}\\p{N}]");
+
     private AgentOutput() {}
 
     /**
@@ -22,6 +24,23 @@ final class AgentOutput {
         return screen.contains("Trust " + folder + "? [y/N]");
     }
 
+    /**
+     * Whether the agent is asking the same about the folder it runs in, with a menu on
+     * which "yes" is selected, as Antigravity CLI does the first time:
+     *
+     * <pre>
+     * Do you trust the contents of this project?
+     * > Yes, I trust this folder
+     *   No, exit
+     * </pre>
+     *
+     * The question does not name the folder; it is the one the agent was started in.
+     */
+    static boolean asksToTrustWithMenu(String screen) {
+        return screen.contains("Do you trust the contents of this project?")
+            && screen.contains("> Yes, I trust this folder");
+    }
+
     /** The address for driving the agent from a browser, or null if it has printed none. */
     static String browserLink(String screen) {
         String found = null;
@@ -30,12 +49,15 @@ final class AgentOutput {
         return found;
     }
 
-    /** The last lines on the terminal that say something. */
+    /**
+     * The last lines on the terminal that say something: lines with a letter or a digit
+     * in them. An agent that draws its own screen fills it with rules and frames.
+     */
     static String lastLines(String screen, int count) {
         List<String> lines = new ArrayList<>();
         for (String line : screen.split("\n")) {
             line = line.trim();
-            if (!line.isEmpty()) lines.add(line);
+            if (SAYS_SOMETHING.matcher(line).find() && !isRule(line)) lines.add(line);
         }
         StringBuilder last = new StringBuilder();
         for (String line : lines.subList(Math.max(0, lines.size() - count), lines.size())) {
@@ -43,6 +65,20 @@ final class AgentOutput {
             last.append(line);
         }
         return last.toString();
+    }
+
+    /** Whether a line is mostly one character repeated, whatever the character: a rule or a frame's edge. */
+    private static boolean isRule(String line) {
+        if (line.length() < 8) return false;
+        int[] counts = new int[1 << 16];
+        int most = 0, total = 0;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (c == ' ') continue;
+            total++;
+            most = Math.max(most, ++counts[c]);
+        }
+        return most * 2 > total;
     }
 
     /**

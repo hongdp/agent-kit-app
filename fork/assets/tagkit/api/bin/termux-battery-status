@@ -1,0 +1,5 @@
+#!/data/data/com.tagkit/files/usr/bin/bash
+# termux-battery-status: print the battery's state as JSON, with the same names as the
+# Termux:API command: health, percentage, plugged, status, temperature, current.
+. "$(dirname "$(readlink -f "$0")")/../api.sh"
+kit_api battery-status

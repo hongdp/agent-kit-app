@@ -1,0 +1,20 @@
+#!/data/data/com.tagkit/files/usr/bin/bash
+# termux-notification [-t TITLE] [-c CONTENT] [-i ID] [--ongoing]: show a notification.
+# Without -c the content is read from standard input. A notification shown with the
+# same ID replaces the earlier one. Agent Kit's own version of the Termux:API command;
+# options it does not know are an error, not ignored.
+. "$(dirname "$(readlink -f "$0")")/../api.sh"
+title=""; content=""; have_content=0; id=""; ongoing=false
+while [ $# -gt 0 ]; do
+	case $1 in
+		-t | --title) title=${2-}; shift 2 ;;
+		-c | --content) content=${2-}; have_content=1; shift 2 ;;
+		-i | --id) id=${2-}; shift 2 ;;
+		--ongoing) ongoing=true; shift ;;
+		-h | --help) sed -n '2,5p' "$0" | cut -c3-; exit 0 ;;
+		*) echo "${0##*/}: unknown option $1" >&2; exit 2 ;;
+	esac
+done
+[ $have_content = 1 ] || content=$(cat)
+KIT_API_IN=$content
+kit_api notification --es title "$title" --es id "$id" --ez ongoing "$ongoing"

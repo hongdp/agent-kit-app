@@ -1,5 +1,6 @@
 package com.tagkit.kit;
 
+import android.app.KeyguardManager;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -170,11 +171,8 @@ public final class KitActivity extends AppCompatActivity {
         agy.setChecked(AgentService.includesAgy(this));
         agy.setOnClickListener(v -> {
             AgentService.setIncludesAgy(this, agy.isChecked());
-            // The service decides which agents to run when it starts.
-            if (AgentService.enabled(this)) {
-                AgentService.stop(this);
-                AgentService.start(this);
-            }
+            // Started while it is on, the service adds or ends the agent.
+            if (AgentService.enabled(this)) AgentService.start(this);
             refresh(true);
         });
         findViewById(R.id.kit_agents_link).setOnClickListener(v -> {
@@ -248,7 +246,8 @@ public final class KitActivity extends AppCompatActivity {
         KitBridge.ensureBootstrapInstalled(this, () -> {
             mBootstrapReady = true;
             SetupService.restoreInterrupted(this);
-            if (mResumed) AdbLink.get().check(this);
+            new Thread(() -> KitApi.install(getApplicationContext()), "kit-api-install").start();
+            if (inFront()) AdbLink.get().check(this);
             refresh(true);
         });
     }
@@ -266,9 +265,15 @@ public final class KitActivity extends AppCompatActivity {
         super.onResume();
         mResumed = true;
         // The port of wireless debugging changes; looking again gets the connection back.
-        // Only while this screen is in front: Android gives an app in the background no
-        // network, not even to itself, and adb would hang.
-        if (mBootstrapReady) AdbLink.get().check(this);
+        // Only while this screen is really in front, which it is not behind the lock
+        // screen: Android gives an app in the background no network, not even to
+        // itself, and adb would hang.
+        if (mBootstrapReady && inFront()) {
+            AdbLink.get().check(this);
+            // "On" without the service: it was lost somehow. This screen being in front
+            // is a moment when starting it is allowed.
+            AgentService.resume(this);
+        }
     }
 
     @Override
@@ -288,6 +293,11 @@ public final class KitActivity extends AppCompatActivity {
     protected void onDestroy() {
         super.onDestroy();
         if (mTerminalConnection != null) unbindService(mTerminalConnection);
+    }
+
+    private boolean inFront() {
+        KeyguardManager keyguard = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        return mResumed && !keyguard.isKeyguardLocked();
     }
 
     /** Draws the current state, unless nothing has changed since the last time. */

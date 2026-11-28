@@ -58,6 +58,10 @@ kit = '''        <!-- tagkit: the setup screen is what the launcher opens; the t
             android:exported="false" />
 
         <receiver
+            android:name=".kit.ApiReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".kit.BootReceiver"
             android:exported="false">
             <intent-filter>

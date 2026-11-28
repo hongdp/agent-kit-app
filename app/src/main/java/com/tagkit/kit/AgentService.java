@@ -118,7 +118,10 @@ public final class AgentService extends Service {
         preferences(context).edit().putBoolean(PREFERENCE_AGY, include).apply();
     }
 
-    /** Turns remote control on, now and after every restart, until {@link #stop}. */
+    /**
+     * Turns remote control on, now and after every restart, until {@link #stop}. Called
+     * while it is on, it makes the agents that run match what is wanted now.
+     */
     static void start(Context context) {
         preferences(context).edit().putBoolean(PREFERENCE_ENABLED, true).apply();
         ContextCompat.startForegroundService(context, new Intent(context, AgentService.class).setAction(ACTION_START));
@@ -129,9 +132,12 @@ public final class AgentService extends Service {
         if (sRunning) context.startService(new Intent(context, AgentService.class).setAction(ACTION_STOP));
     }
 
-    /** Starts the service again if remote control was on: after a boot, or an update of the app. */
+    /**
+     * Starts the service if remote control is on and the service is not there: after a
+     * boot, after an update of the app, and whenever the screen finds it missing.
+     */
     static void resume(Context context) {
-        if (enabled(context)) ContextCompat.startForegroundService(context, new Intent(context, AgentService.class).setAction(ACTION_START));
+        if (enabled(context) && !sRunning) ContextCompat.startForegroundService(context, new Intent(context, AgentService.class).setAction(ACTION_START));
     }
 
     /** Whether the service is alive in this process. Main thread. */
@@ -180,6 +186,9 @@ public final class AgentService extends Service {
                 // and the user turned remote control on for it on this app's screen.
                 if (!trustAnswered && AgentOutput.asksToTrust(screen, AgentProject.folder().getPath())) {
                     session.write("y\r");
+                    trustAnswered = true;
+                } else if (!trustAnswered && AgentOutput.asksToTrustWithMenu(screen)) {
+                    session.write("\r");
                     trustAnswered = true;
                 }
                 said = AgentOutput.lastLines(screen, SAID_LINES);
@@ -240,7 +249,9 @@ public final class AgentService extends Service {
         List<String> arguments = new ArrayList<>();
         // The same adb server as the terminal and this app use, not Termux's.
         arguments.add("ANDROID_ADB_SERVER_PORT=" + ADB_SERVER_PORT);
-        arguments.add("PATH=" + TermuxConstants.TERMUX_HOME_DIR_PATH + "/.local/bin:" + TermuxConstants.TERMUX_BIN_PREFIX_DIR_PATH);
+        // The built-in API's commands first, then what a login puts on the path.
+        arguments.add("PATH=" + KitApi.bin().getPath() + ":" + TermuxConstants.TERMUX_HOME_DIR_PATH + "/.local/bin:"
+            + TermuxConstants.TERMUX_BIN_PREFIX_DIR_PATH);
         // termux-exec, so that scripts the agent runs find their interpreters.
         File preload = new File(prefix, "lib/libtermux-exec-ld-preload.so");
         if (preload.exists()) arguments.add("LD_PRELOAD=" + preload.getPath());
@@ -280,6 +291,7 @@ public final class AgentService extends Service {
             return START_NOT_STICKY;
         }
         if (!mStarted) startUp();
+        else syncRuns();
         return START_STICKY;
     }
 
@@ -310,6 +322,8 @@ public final class AgentService extends Service {
         } catch (IOException e) {
             Logger.logStackTraceWithMessage(LOG_TAG, "Cannot prepare the project folder", e);
         }
+        // A few small files, and the agents need them from their first command on.
+        KitApi.install(this);
 
         // Reachable while the screen is off: without these the phone sleeps and the
         // connection to the user's other devices stalls.
@@ -327,10 +341,7 @@ public final class AgentService extends Service {
             @Override
             public void onServiceConnected(ComponentName name, IBinder binder) {
                 mTerminal = KitBridge.serviceFrom(binder);
-                for (Agent agent : Agent.values()) {
-                    boolean wanted = agent == Agent.CLAUDE || includesAgy(AgentService.this);
-                    if (wanted && agent.installed() && agent.signedIn()) mRuns.add(new Run(agent));
-                }
+                syncRuns();
                 mHandler.post(mTick);
             }
 
@@ -342,11 +353,36 @@ public final class AgentService extends Service {
         bindService(terminal, mTerminalConnection, BIND_AUTO_CREATE);
     }
 
+    /**
+     * Makes the agents that are kept running match what is wanted now: Claude Code, and
+     * Antigravity CLI if the user ticked it; each only if it is installed and signed in.
+     */
+    private void syncRuns() {
+        if (mTerminal == null) return;
+        for (Agent agent : Agent.values()) {
+            boolean wanted = (agent == Agent.CLAUDE || includesAgy(this)) && agent.installed() && agent.signedIn();
+            Run existing = null;
+            for (Run run : mRuns) {
+                if (run.agent == agent) existing = run;
+            }
+            if (wanted && existing == null) {
+                mRuns.add(new Run(agent));
+            } else if (!wanted && existing != null) {
+                existing.end();
+                mRuns.remove(existing);
+            }
+        }
+    }
+
     private void shutDown() {
         mHandler.removeCallbacks(mTick);
         for (Run run : mRuns) run.end();
         mRuns.clear();
         releaseLocks();
+        mStarted = false;
+        sRunning = false;
+        sStatuses = new ArrayList<>();
+        sVersion++;
         stopForeground(true);
         stopSelf();
     }

@@ -1,0 +1,5 @@
+#!/data/data/com.tagkit/files/usr/bin/bash
+# termux-notification-remove ID: remove a notification shown with termux-notification -i ID.
+. "$(dirname "$(readlink -f "$0")")/../api.sh"
+[ $# -eq 1 ] || { echo "usage: ${0##*/} ID" >&2; exit 2; }
+kit_api notification-remove --es id "$1"

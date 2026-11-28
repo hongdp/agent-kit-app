@@ -93,6 +93,8 @@
     <string name="kit_agents_notification_title">Remote control is on</string>
     <string name="kit_agents_notification_text">Agents on this phone can be reached from your other devices.</string>
 
+    <string name="kit_api_notification_channel">From agents</string>
+
     <string name="kit_adb_title">Let agents operate this phone</string>
     <string name="kit_adb_about">Agents tap, type and read the screen through Android\'s wireless debugging. It has to be paired with this app once.</string>
     <string name="kit_adb_step_developer">Turn on Developer options first: in About phone, tap “Build number” seven times.</string>

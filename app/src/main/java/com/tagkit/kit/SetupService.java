@@ -6,7 +6,6 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.res.AssetManager;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
@@ -26,11 +25,9 @@ import com.tagkit.shared.termux.shell.command.environment.TermuxShellEnvironment
 import java.io.BufferedWriter;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -243,7 +240,7 @@ public final class SetupService extends Service {
         wakeLock.acquire(WAKE_LOCK_TIMEOUT_MS);
         BufferedWriter logFile = null;
         try {
-            copyAssets("tagkit", kitDirectory());
+            KitAssets.copy(getAssets(), "tagkit", kitDirectory());
             new File(TermuxConstants.TERMUX_HOME_DIR_PATH).mkdirs();
             new File(TermuxConstants.TERMUX_TMP_PREFIX_DIR_PATH).mkdirs();
             // The whole output, for looking into a failure afterwards; the screen keeps only the end.
@@ -397,21 +394,6 @@ public final class SetupService extends Service {
             return out.toByteArray();
         }
     }
-
-    /** Copies an asset folder to storage, replacing older copies, so the scripts always match the app. */
-    private void copyAssets(String path, File target) throws IOException {
-        AssetManager assets = getAssets();
-        String[] children = assets.list(path);
-        if (children == null || children.length == 0) {
-            try (OutputStream out = new FileOutputStream(target)) {
-                out.write(readAsset(path));
-            }
-            return;
-        }
-        if (!target.isDirectory() && !target.mkdirs()) throw new IOException("cannot create " + target);
-        for (String child : children) copyAssets(path + "/" + child, new File(target, child));
-    }
-
 
     private void notifyRunning(String text) {
         NotificationUtils.getNotificationManager(this).notify(NOTIFICATION_ID_RUNNING, buildNotification(text, true).build());
