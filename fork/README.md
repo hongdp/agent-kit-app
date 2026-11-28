@@ -43,8 +43,14 @@ each of which does what is missing or undoes what is there:
 | Remote on / Remote off | See "Remote control". One switch per agent. |
 | Open Claude app / Open web page | Where the user talks to the agent: the Claude app if it is on the phone; else the page the agent's remote control named for this phone; else its general page. |
 
-Under the cards: whether agents can operate the phone ("Connecting adb to the phone"),
-"Import from Termux", and the button into the terminal.
+Under the agents' cards: a card for adb, with a switch ("Connecting adb to the
+phone"); while a remote control is on, what that means and whether Android lets the
+app run in the background without battery restrictions, with the button that changes
+it; "Import from Termux"; the button into the terminal; the app's version.
+
+The launcher icon is the app's own, a phone with a spark on a blue ground, so that it
+is not taken for Termux: `ic_kit_foreground.xml` for Android 8 and newer, and PNG
+files for older ones that `fork/dev/make-icon.py` draws from the same shapes.
 
 - `SetupService` is a foreground service that runs the scripts in `fork/assets/tagkit`
   one step at a time (`setup.sh base`, `tools`, `claude`, `agy`; `import.sh --finish`)
@@ -124,8 +130,11 @@ ending it. They count against Android's limit on an app's background processes.
 ## Connecting adb to the phone
 
 Agents operate the phone through adb connected to the phone itself over wireless
-debugging. The first screen has a line for it, "Agents can operate this phone" or not,
-and a page that sets it up.
+debugging. The first screen has a card for it that says whether adb is connected, with
+a switch and a page that sets it up. Off drops the connection and ends the adb
+server, and nothing connects again until it is switched on; it is on unless the user
+switches it off. The switch is about this app's connection: wireless debugging itself
+is a setting of the phone and is not touched.
 
 - `Adb.java` runs the adb from the android-tools package with its server on port 5038
   (Termux's own uses 5037). `AdbOutput.java` reads its output; `adb connect` exits
