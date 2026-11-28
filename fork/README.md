@@ -133,12 +133,14 @@ and a page that sets it up.
   has a field for the digits, for people who put Settings beside it in split screen.
 - An app in the background has no network on Android 17, not even to itself: started
   then, adb hangs and each attempt leaves an adb server behind. So the check runs only
-  while the screen is in front. The agent service (step 4) has a foreground service
+  while the screen is in front, which it is not behind the lock screen although
+  Android calls the activity resumed there. The agent service has a foreground service
   and can check at any time.
 
-Checked on the phone: nothing on the screen yet. Checked without the screen: with the
-app in the background adb hangs, as described above. The output formats in
-`AdbOutputTest` are what this adb printed on the phone.
+Checked on the phone (2026-11-27): after the app's adb server had been ended, opening
+the screen found the port and connected by itself, and the line said so. Not checked:
+a pairing, with the digits typed into the notification or into the page; the phone was
+already paired. The output formats in `AdbOutputTest` are what this adb printed there.
 
 ## Remote control
 
@@ -158,9 +160,14 @@ page Antigravity names).
   PLAN.md), `CLAUDE.md` linking to it, and `act.sh`, from `fork/assets/tagkit/phone`.
   A file that exists is never replaced.
 - Claude Code is started with `--permission-mode auto` and the phone's model as its
-  name. `claude remote-control` asks once, "Trust <folder>? [y/N]"; the service
-  answers yes, for that folder only: the folder and what is in it are the app's, and
-  the user turned remote control on.
+  name. Both agents ask once whether the folder can be trusted: `claude
+  remote-control` with "Trust <folder>? [y/N]", Antigravity with a menu, "Do you trust
+  the contents of this project?", on which yes is selected. The service answers yes:
+  the folder and what is in it are the app's, and the user turned remote control on.
+- Turning remote control on while it is on makes the agents match what is wanted now;
+  that is how ticking the Antigravity box takes effect. (Stopping and starting the
+  service in one go loses the start: a service that stops itself is destroyed with
+  its queued start.)
 - The sessions are not login shells, so the service gives them what a login adds:
   the adb server port 5038, `~/.local/bin` on the path, and termux-exec.
 - It is a foreground service with a wake lock and a Wi-Fi lock, so the phone answers
@@ -178,9 +185,44 @@ connection, but that is a change to the phone's security settings that nobody as
 for; until the owner decides, the first screen just says that agents cannot operate
 the phone.
 
-Checked on the phone: nothing yet; it was locked while this was written. In
-particular not seen: what `claude remote-control` shows once it runs, and whether
-Antigravity asks anything when started in the folder for the first time.
+Checked on the phone (2026-11-27): turning it on creates the folder and starts
+`claude remote-control`, which reports "Connected" with the phone's model; with the
+box ticked Antigravity runs too, gets past its question and shows its address, with a
+button for it; an agent whose process is ended is back within ten seconds; after an
+update of the app the service and both agents come back by themselves; turning it off
+ends both. Not checked: a restart of the phone, the battery exemption button, and an
+agent actually operating the phone from a session started in the Claude app.
+
+## The built-in API
+
+Agents use a few commands that a program in a terminal cannot carry out by itself.
+In Termux they come with the Termux:API app. Here the app answers them itself:
+
+| Command | What it does |
+| --- | --- |
+| `termux-clipboard-set [TEXT]` | Puts text (or standard input) on the clipboard. Typing into apps is done by pasting. |
+| `termux-clipboard-get` | Prints the clipboard. Android only allows it while the app is on screen. |
+| `termux-notification [-t TITLE] [-c CONTENT] [-i ID] [--ongoing]` | Shows a notification; `termux-notification-remove ID` removes it. |
+| `termux-battery-status` | Prints the battery's state as JSON, with the Termux:API names. |
+| `termux-wake-lock`, `termux-wake-unlock` | Termux's own; they need nothing from here. |
+
+- The commands are scripts in `fork/assets/tagkit/api`. The app copies them to
+  `$PREFIX/libexec/tagkit/bin` whenever it starts and puts that folder first on the
+  path (`etc/profile.d/tagkit-api.sh` for terminals; the agent service for its
+  sessions). Not into `bin`: the termux-api package has commands of the same names.
+- A command asks with a broadcast to `ApiReceiver.java`, which is not exported, sent
+  with `termux-am` through the socket inside the app. It names a pipe for the answer
+  and, if it has text, a file with it. The answer's first line is `ok` or `error
+  MESSAGE`. The command opens the pipe before it asks; the app does not wait for a
+  reader that is not coming.
+- `ApiCommandsTest` runs the real scripts with the build machine's bash against a
+  stand-in for the app.
+- The rest of Termux:API (camera, location, SMS, sensors and so on) is not there.
+
+Checked on the phone (2026-11-27), by running the commands in the app's environment
+through `run-as`: the battery's state in under half a second; a notification shown
+and removed; text with quotes and Chinese put on the clipboard and read back the same;
+the clipboard cleared. Not checked: the commands called by an agent in a session.
 
 ## Found along the way
 
@@ -203,6 +245,12 @@ Antigravity asks anything when started in the folder for the first time.
   points into Termux any more and `gpgv` accepts the cached package list with the
   repaired keys. An `apt-get update` after the fix has not been run yet (see the note
   on background network below).
+- The `am` command did nothing and reported success. It starts a Java class from an
+  APK in its package; the hook had replaced the id in the script's class name, but
+  inside the APK the class is still `com.termux.termuxam.Am`. The hook now leaves that
+  name alone and `setup.sh base` repairs an installed script. `termux-am`, which asks
+  through a socket in the app, was not affected, and is what this app's own commands
+  use.
 - A plain `apt-get update` exits 0 when it cannot verify or reach a repository. The
   scripts pass `-o APT::Update::Error-Mode=any` so that it fails.
 - The native library embeds the patched bootstrap through an `.incbin` that the native
