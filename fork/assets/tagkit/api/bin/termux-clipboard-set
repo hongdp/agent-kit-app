@@ -1,0 +1,7 @@
+#!/data/data/com.tagkit/files/usr/bin/bash
+# termux-clipboard-set [TEXT...]: put text on the clipboard; without arguments, the text
+# is read from standard input. Agent Kit's own version of the Termux:API command.
+. "$(dirname "$(readlink -f "$0")")/../api.sh"
+if [ $# -gt 0 ]; then KIT_API_IN="$*"; else KIT_API_IN=$(cat; echo x); KIT_API_IN=${KIT_API_IN%x}; fi
+# an empty file cannot be told from no file, and clearing the clipboard is a use
+kit_api clipboard-set --ez clear "$([ -z "$KIT_API_IN" ] && echo true || echo false)"

@@ -82,6 +82,26 @@ enum Agent {
         }
     }
 
+    /**
+     * The command that makes the agent reachable from the user's other devices and keeps
+     * running: the Claude app for Claude Code, a web page for Antigravity CLI.
+     *
+     * @param name what the Claude app calls this phone
+     */
+    String[] remoteControlCommand(String name) {
+        switch (this) {
+            case CLAUDE:
+                // Auto mode: Claude Code runs what it judges safe and asks about the rest.
+                // Nothing more permissive than that is chosen here.
+                return new String[]{TermuxConstants.TERMUX_BIN_PREFIX_DIR_PATH + "/claude", "remote-control",
+                    "--name", name, "--permission-mode", "auto"};
+            case AGY:
+                return new String[]{TermuxConstants.TERMUX_HOME_DIR_PATH + "/.local/bin/agy", "--remote-control"};
+            default:
+                throw new AssertionError(this);
+        }
+    }
+
     /** Whether {@link #signInCommand()} ends by itself once the user is signed in. */
     boolean signInCommandEnds() {
         return this == CLAUDE;

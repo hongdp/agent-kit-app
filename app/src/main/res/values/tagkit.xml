@@ -68,6 +68,61 @@
     <string name="kit_action_sign_in">Sign in</string>
     <string name="kit_action_sign_in_again">Sign in again</string>
 
+    <string name="kit_adb_row_connected">Agents can operate this phone.</string>
+    <string name="kit_adb_row_disconnected">Agents cannot operate this phone yet.</string>
+    <string name="kit_adb_row_checking">Checking the connection to this phone…</string>
+    <string name="kit_action_adb_set_up">Set up</string>
+
+    <string name="kit_agents_off">Remote control is off.</string>
+    <string name="kit_agents_on">Remote control is on.</string>
+    <string name="kit_agents_need_sign_in">Remote control needs Claude Code to be signed in.</string>
+    <string name="kit_action_agents_start">Turn on</string>
+    <string name="kit_action_agents_stop">Turn off</string>
+    <string name="kit_agents_about">While it is on, this phone can be chosen in the Claude app under Code, also after a restart. Sessions run in auto mode: Claude Code runs what it judges safe and asks about the rest. The phone stays awake enough to answer, which uses battery.</string>
+    <string name="kit_agents_agy">Also keep Antigravity CLI reachable from a browser</string>
+    <!-- Agent name, then one of the states below -->
+    <string name="kit_agents_line">%1$s: %2$s</string>
+    <string name="kit_agents_starting">starting</string>
+    <string name="kit_agents_running">running</string>
+    <string name="kit_agents_restarting">ended, starting again</string>
+    <string name="kit_agents_gave_up">keeps ending right after it starts; not tried again until remote control is turned off and on</string>
+    <string name="kit_action_agents_link">Open %1$s in the browser</string>
+    <string name="kit_agents_battery">Android may stop this app in the background. Allow it to run without battery restrictions.</string>
+    <string name="kit_action_agents_battery">Allow</string>
+    <string name="kit_agents_notification_channel">Remote control</string>
+    <string name="kit_agents_notification_title">Remote control is on</string>
+    <string name="kit_agents_notification_text">Agents on this phone can be reached from your other devices.</string>
+
+    <string name="kit_api_notification_channel">From agents</string>
+
+    <string name="kit_adb_title">Let agents operate this phone</string>
+    <string name="kit_adb_about">Agents tap, type and read the screen through Android\'s wireless debugging. It has to be paired with this app once.</string>
+    <string name="kit_adb_step_developer">Turn on Developer options first: in About phone, tap “Build number” seven times.</string>
+    <string name="kit_action_open_about">Open About phone</string>
+    <string name="kit_adb_step_pair">In Developer options, turn on “Wireless debugging”, tap its name, then tap “Pair device with pairing code”. Stay in Settings.</string>
+    <string name="kit_action_open_developer">Open Developer options</string>
+    <string name="kit_adb_step_code">A notification from this app asks for the six digits. Type them there.</string>
+    <string name="kit_adb_notifications_off">This app may not show notifications, so it cannot ask for the digits over Settings. Allow them, or keep Settings and this app side by side in split screen and type the digits below.</string>
+    <string name="kit_action_allow_notifications">Allow notifications</string>
+    <string name="kit_adb_searching">Waiting for the pairing dialog…</string>
+    <string name="kit_adb_code_wanted">The pairing dialog is open. Type its six digits in the notification.</string>
+    <string name="kit_adb_pairing">Pairing…</string>
+    <string name="kit_adb_connecting">Connecting…</string>
+    <string name="kit_adb_checking">Checking…</string>
+    <string name="kit_adb_connected">This phone is connected.</string>
+    <string name="kit_adb_disconnected">Not connected.</string>
+    <string name="kit_adb_not_found">Wireless debugging was not found. It has to be on, and so has Wi-Fi.</string>
+    <string name="kit_adb_code_about">With Settings beside this app in split screen, the digits can also go here.</string>
+    <string name="kit_adb_code_hint">Six digits</string>
+    <string name="kit_action_pair">Pair</string>
+    <string name="kit_action_done">Done</string>
+    <string name="kit_adb_notification_channel">Pairing</string>
+    <string name="kit_adb_notification_search_text">In Wireless debugging, tap “Pair device with pairing code”.</string>
+    <string name="kit_adb_notification_code_title">Pairing dialog found</string>
+    <string name="kit_adb_notification_code_text">Enter the six digits it shows.</string>
+    <string name="kit_adb_notification_enter">Enter code</string>
+    <string name="kit_adb_notification_return">Go back to Agent Kit.</string>
+
     <string name="kit_sign_in_title">Sign in to %1$s</string>
     <string name="kit_sign_in_steps">1. A sign-in page opens in your browser. Sign in there.\n2. Come back here.</string>
     <string name="kit_sign_in_starting">Starting…</string>

@@ -28,6 +28,9 @@ while IFS= read -r deb; do
 	fi
 	[ -d "$work/x/data/data/$FROM_DIR" ] && mv "$work/x/data/data/$FROM_DIR" "$work/x/data/data/$TO"
 	grep -rlaZ "$FROM" "$work/x" 2>/dev/null | xargs -0 -r sed -i "s/$FROM/$TO/g"
+	# One thing must keep the old id: the "am" command starts a Java class from an APK
+	# in its package, and inside the APK the class is still com.termux.termuxam.Am.
+	grep -rlaZ "$TO\.termuxam" "$work/x" 2>/dev/null | xargs -0 -r sed -i "s/$TO\.termuxam/$FROM_DIR.termuxam/g"
 	# A link's target is not file content, so the pass above does not see it. Packages
 	# do ship absolute links into the prefix: apt's trusted keys, CA bundles, terminfo.
 	find "$work/x" -type l -lname "*$FROM_DIR*" -print0 2>/dev/null | while IFS= read -r -d '' link; do

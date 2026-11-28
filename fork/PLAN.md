@@ -50,8 +50,16 @@ and restored afterwards; README.md has the commands.
 Built, partly tested (2026-11-27): sign-in from the first screen, step 2. README.md,
 "Signing in", has how it works and what was checked.
 
-Not started: steps 3 to 6. Apart from the first screen, the app still looks and
-behaves like Termux.
+Built and tested on the phone except for a pairing (2026-11-27): connecting adb,
+step 3. README.md, "Connecting adb to the phone".
+
+Built and tested on the phone except for a restart of the phone (2026-11-27): the
+agent service, step 4. README.md, "Remote control".
+
+Built and tested on the phone (2026-11-27): the first part of step 5, the commands
+agents use. README.md, "The built-in API".
+
+Not started: the rest of step 5, and step 6.
 
 ## What to build next, in order
 
@@ -79,16 +87,28 @@ behaves like Termux.
    as an embedded terminal; the terminal is the fallback. What is left:* see a sign-in
    through to the "signed in" screen for each agent, on an install that is not signed
    in; the other points listed under "Signing in" in README.md.
-3. **Wireless debugging pairing.** A screen that walks the user through Developer
+3. **Wireless debugging pairing.** *Built; what is left:* try a pairing on a phone
+   that is not paired yet, with the code typed into the notification.
+
+   What it was asked to do: A screen that walks the user through Developer
    options, takes the pairing code from a notification input (as Shizuku does), and
    finds the pairing and connect ports with Android's `NsdManager`
    (`_adb-tls-pairing._tcp`, `_adb-tls-connect._tcp`) so the user never types a port.
    Reconnect automatically when the port changes.
-4. **Agent service.** A foreground service that starts `claude remote-control` (and
+4. **Agent service.** *Built; what is left:* a restart of the phone, and an agent
+   operating the phone from a session started in the Claude app. Each run of `agy`
+   leaves a `dbus-daemon` behind; with restarts they add up and count against
+   Android's limit on background processes. Decide whether the app may turn wireless
+   debugging back on after a restart (README.md, "Remote control").
+
+   What it was asked to do: A foreground service that starts `claude remote-control` (and
    optionally `agy --remote-control`) in a project folder containing the instruction
    file, keeps it running, and restarts it after a crash or a reboot. A status screen
    with start, stop, and what is currently connected.
-5. **Built-in Termux:API.** Start with what the agents use: clipboard (typing text into
+5. **Built-in Termux:API.** *The first part is built:* clipboard, notifications,
+   battery; the wake lock commands are Termux's own. *Left:* the rest of Termux:API.
+
+   What it was asked to do: Start with what the agents use: clipboard (typing text into
    apps is done by pasting), notifications, battery, wake lock. Then the rest.
 6. **Release.** Signed release build, version, changelog, update check.
 

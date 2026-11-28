@@ -49,6 +49,27 @@ kit = '''        <!-- tagkit: the setup screen is what the launcher opens; the t
             android:name=".kit.SetupService"
             android:exported="false" />
 
+        <service
+            android:name=".kit.PairingService"
+            android:exported="false" />
+
+        <service
+            android:name=".kit.AgentService"
+            android:exported="false" />
+
+        <receiver
+            android:name=".kit.ApiReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".kit.BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
 '''
 s = s.replace(terminal, kit + terminal)
 m.write_text(s)

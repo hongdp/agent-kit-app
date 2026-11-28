@@ -1,0 +1,5 @@
+#!/data/data/com.tagkit/files/usr/bin/bash
+# termux-clipboard-get: print the text on the clipboard. Android only lets an app read
+# the clipboard while it is on screen, so this fails while Agent Kit is in the background.
+. "$(dirname "$(readlink -f "$0")")/../api.sh"
+kit_api clipboard-get

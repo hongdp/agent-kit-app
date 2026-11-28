@@ -8,6 +8,10 @@ export LC_ALL=C
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 unzip -q "$in" -d "$tmp/x"; cd "$tmp/x"
 grep -rlaZ 'com\.termux' . | xargs -0 -r sed -i 's/com\.termux/com.tagkit/g'
+# One thing must keep the old id: the "am" command starts a Java class from an APK
+# in its package, and inside the APK the class is still com.termux.termuxam.Am. With the
+# name replaced in the script, "am" finds no class, does nothing and reports success.
+grep -rlaZ 'com\.tagkit\.termuxam' . | xargs -0 -r sed -i 's/com\.tagkit\.termuxam/com.termux.termuxam/g'
 mkdir -p libexec/tagkit etc/apt/apt.conf.d
 cp "$here/assets/tagkit/repoint-deb.sh" libexec/tagkit/repoint-deb
 printf '%s\n' 'DPkg::Pre-Install-Pkgs { "/data/data/com.tagkit/files/usr/libexec/tagkit/repoint-deb"; };' > etc/apt/apt.conf.d/99-tagkit-repoint

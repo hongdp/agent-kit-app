@@ -1,5 +1,6 @@
 package com.tagkit.kit;
 
+import android.app.KeyguardManager;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -7,10 +8,13 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.text.format.Formatter;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -24,6 +28,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 
 import com.tagkit.R;
@@ -45,13 +50,14 @@ import java.util.Map;
  * Termux, without the user touching a terminal.
  *
  * The work is done by {@link SetupService}; this screen starts it and draws
- * {@link SetupState}. Signing an agent in is {@link SignIn}. One of four groups of views
- * is visible at a time:
+ * {@link SetupState}. Signing an agent in is {@link SignIn}; connecting adb to the phone
+ * is {@link AdbLink}. One of five groups of views is visible at a time:
  * <ul>
  * <li>home: what is installed and signed in, what can be, and the way into the terminal</li>
  * <li>waiting: the command to paste into Termux, until its data has arrived</li>
  * <li>progress: the steps, and the error or the confirmation at the end</li>
  * <li>sign-in: waiting for the user to sign in on the page that was opened for them</li>
+ * <li>adb: pairing wireless debugging with this app</li>
  * </ul>
  */
 public final class KitActivity extends AppCompatActivity {
@@ -74,7 +80,8 @@ public final class KitActivity extends AppCompatActivity {
         @Override
         public void run() {
             // A sign-in has no change counter to wait for: its state is on a terminal's screen.
-            refresh(SignIn.current() != null);
+            refresh(SignIn.current() != null || AdbLink.get().version() != mDrawnAdbVersion
+                || AgentService.version() != mDrawnAgentsVersion);
             mHandler.postDelayed(this, REFRESH_INTERVAL_MS);
         }
     };
@@ -85,7 +92,11 @@ public final class KitActivity extends AppCompatActivity {
     /** Whether the page keeps the newest log line in view; off while the user has scrolled up to read. */
     private boolean mFollowLog;
 
-    private View mHome, mWaiting, mProgress, mSignIn;
+    private View mHome, mWaiting, mProgress, mSignIn, mAdb;
+    /** Whether the user has opened the pairing page, and whether it has started a pairing since. */
+    private boolean mAdbPageOpen, mAdbPairingStarted;
+    private long mDrawnAdbVersion = -1, mDrawnAgentsVersion = -1;
+    private boolean mResumed;
     /** The terminal service, bound when the first sign-in is started. */
     private TermuxService mTerminalService;
     private ServiceConnection mTerminalConnection;
@@ -104,6 +115,7 @@ public final class KitActivity extends AppCompatActivity {
         mWaiting = findViewById(R.id.kit_waiting);
         mProgress = findViewById(R.id.kit_progress);
         mSignIn = findViewById(R.id.kit_sign_in);
+        mAdb = findViewById(R.id.kit_adb);
         limitContentWidth();
 
         ViewGroup agents = findViewById(R.id.kit_agents);
@@ -151,6 +163,58 @@ public final class KitActivity extends AppCompatActivity {
         });
         followLog();
 
+        findViewById(R.id.kit_agents_toggle).setOnClickListener(v -> {
+            if (AgentService.enabled(this)) AgentService.stop(this); else AgentService.start(this);
+            refresh(true);
+        });
+        CheckBox agy = findViewById(R.id.kit_agents_agy);
+        agy.setChecked(AgentService.includesAgy(this));
+        agy.setOnClickListener(v -> {
+            AgentService.setIncludesAgy(this, agy.isChecked());
+            // Started while it is on, the service adds or ends the agent.
+            if (AgentService.enabled(this)) AgentService.start(this);
+            refresh(true);
+        });
+        findViewById(R.id.kit_agents_link).setOnClickListener(v -> {
+            for (AgentService.Status status : AgentService.statuses()) {
+                if (status.link != null) openPage(status.link);
+            }
+        });
+        findViewById(R.id.kit_agents_battery_allow).setOnClickListener(v -> openSettings(
+            new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))));
+
+        View.OnClickListener checkAdb = v -> {
+            mAdbPageOpen = true;
+            mAdbPairingStarted = false;
+            // Pairing is only needed if connecting with what is already paired fails;
+            // the page starts it when the check comes back without a connection.
+            AdbLink.get().check(this);
+            refresh(true);
+        };
+        findViewById(R.id.kit_adb_row_set_up).setOnClickListener(checkAdb);
+        findViewById(R.id.kit_adb_retry).setOnClickListener(checkAdb);
+        findViewById(R.id.kit_adb_open_about).setOnClickListener(v -> openSettings(new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)));
+        findViewById(R.id.kit_adb_open_developer).setOnClickListener(v ->
+            // The extra makes Settings scroll to the entry, where it understands it.
+            openSettings(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+                .putExtra(":settings:fragment_args_key", "toggle_adb_wireless")));
+        findViewById(R.id.kit_adb_allow_notifications).setOnClickListener(v -> openSettings(
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())
+                : new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
+        findViewById(R.id.kit_adb_pair).setOnClickListener(v -> {
+            EditText code = findViewById(R.id.kit_adb_code);
+            if (code.getText().length() > 0) {
+                AdbLink.get().submitCode(this, code.getText().toString());
+                code.setText("");
+            }
+        });
+        findViewById(R.id.kit_adb_close).setOnClickListener(v -> {
+            mAdbPageOpen = false;
+            if (AdbLink.get().pairing()) PairingService.stop(this);
+            refresh(true);
+        });
+
         findViewById(R.id.kit_sign_in_open).setOnClickListener(v -> {
             SignIn signIn = SignIn.current();
             if (signIn != null && signIn.page() != null) openPage(signIn.page());
@@ -182,6 +246,8 @@ public final class KitActivity extends AppCompatActivity {
         KitBridge.ensureBootstrapInstalled(this, () -> {
             mBootstrapReady = true;
             SetupService.restoreInterrupted(this);
+            new Thread(() -> KitApi.install(getApplicationContext()), "kit-api-install").start();
+            if (inFront()) AdbLink.get().check(this);
             refresh(true);
         });
     }
@@ -192,6 +258,28 @@ public final class KitActivity extends AppCompatActivity {
         sVisible = true;
         refresh(true);
         mHandler.postDelayed(mRefresh, REFRESH_INTERVAL_MS);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        mResumed = true;
+        // The port of wireless debugging changes; looking again gets the connection back.
+        // Only while this screen is really in front, which it is not behind the lock
+        // screen: Android gives an app in the background no network, not even to
+        // itself, and adb would hang.
+        if (mBootstrapReady && inFront()) {
+            AdbLink.get().check(this);
+            // "On" without the service: it was lost somehow. This screen being in front
+            // is a moment when starting it is allowed.
+            AgentService.resume(this);
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        mResumed = false;
     }
 
     @Override
@@ -207,23 +295,33 @@ public final class KitActivity extends AppCompatActivity {
         if (mTerminalConnection != null) unbindService(mTerminalConnection);
     }
 
+    private boolean inFront() {
+        KeyguardManager keyguard = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        return mResumed && !keyguard.isKeyguardLocked();
+    }
+
     /** Draws the current state, unless nothing has changed since the last time. */
     private void refresh(boolean force) {
         SetupState state = SetupState.get();
         if (!force && state.version() == mDrawnVersion) return;
         Snapshot s = state.snapshot();
         mDrawnVersion = s.version;
+        mDrawnAdbVersion = AdbLink.get().version();
+        mDrawnAgentsVersion = AgentService.version();
 
         boolean waiting = s.phase == Phase.WAITING || s.phase == Phase.RECEIVING;
         // A sign-in can only be started from home, so it is what home gives way to.
         SignIn signIn = s.phase == Phase.IDLE ? SignIn.current() : null;
-        boolean home = s.phase == Phase.IDLE && signIn == null;
+        boolean adb = s.phase == Phase.IDLE && signIn == null && mAdbPageOpen;
+        boolean home = s.phase == Phase.IDLE && signIn == null && !adb;
         mHome.setVisibility(home ? View.VISIBLE : View.GONE);
         mWaiting.setVisibility(waiting ? View.VISIBLE : View.GONE);
         mSignIn.setVisibility(signIn != null ? View.VISIBLE : View.GONE);
-        mProgress.setVisibility(!home && !waiting && signIn == null ? View.VISIBLE : View.GONE);
+        mAdb.setVisibility(adb ? View.VISIBLE : View.GONE);
+        mProgress.setVisibility(s.phase != Phase.IDLE && !waiting ? View.VISIBLE : View.GONE);
 
         if (signIn != null) drawSignIn(signIn);
+        else if (adb) drawAdb();
         else if (home) drawHome();
         else if (waiting) drawWaiting(s);
         else drawProgress(s);
@@ -267,6 +365,18 @@ public final class KitActivity extends AppCompatActivity {
         View install = findViewById(R.id.kit_install);
         install.setVisibility(anyInstallable ? View.VISIBLE : View.GONE);
         install.setEnabled(mBootstrapReady && !chosenAgents().isEmpty());
+
+        // The connection row: once adb is there, which the setup's tools step installs.
+        AdbLink.Phase link = AdbLink.get().phase();
+        findViewById(R.id.kit_adb_row).setVisibility(mBootstrapReady && Adb.installed() ? View.VISIBLE : View.GONE);
+        ((TextView) findViewById(R.id.kit_adb_row_text)).setText(
+            link == AdbLink.Phase.CONNECTED ? R.string.kit_adb_row_connected
+                : link == AdbLink.Phase.CHECKING || link == AdbLink.Phase.UNKNOWN ? R.string.kit_adb_row_checking
+                : R.string.kit_adb_row_disconnected);
+        findViewById(R.id.kit_adb_row_set_up).setVisibility(
+            link == AdbLink.Phase.CONNECTED || link == AdbLink.Phase.CHECKING || link == AdbLink.Phase.UNKNOWN ? View.GONE : View.VISIBLE);
+
+        drawAgents();
 
         // There is something to import only if Termux is on this phone.
         boolean hasTermux = getPackageManager().getLaunchIntentForPackage(TERMUX_PACKAGE) != null;
@@ -357,6 +467,119 @@ public final class KitActivity extends AppCompatActivity {
         findViewById(R.id.kit_sign_in_retry).setVisibility(state == SignIn.State.FAILED ? View.VISIBLE : View.GONE);
         findViewById(R.id.kit_sign_in_terminal).setVisibility(going ? View.VISIBLE : View.GONE);
         findViewById(R.id.kit_sign_in_cancel).setVisibility(state == SignIn.State.SUCCEEDED ? View.GONE : View.VISIBLE);
+    }
+
+    /** The remote-control block on the first screen: the switch, and how the agents are doing. */
+    private void drawAgents() {
+        boolean possible = mBootstrapReady && Agent.CLAUDE.installed();
+        findViewById(R.id.kit_agents_block).setVisibility(possible ? View.VISIBLE : View.GONE);
+        if (!possible) return;
+
+        boolean on = AgentService.enabled(this);
+        boolean signedIn = Agent.CLAUDE.signedIn();
+        ((TextView) findViewById(R.id.kit_agents_text)).setText(
+            on ? R.string.kit_agents_on : signedIn ? R.string.kit_agents_off : R.string.kit_agents_need_sign_in);
+        TextView toggle = findViewById(R.id.kit_agents_toggle);
+        toggle.setText(on ? R.string.kit_action_agents_stop : R.string.kit_action_agents_start);
+        toggle.setVisibility(on || signedIn ? View.VISIBLE : View.GONE);
+        findViewById(R.id.kit_agents_agy).setVisibility(Agent.AGY.installed() && Agent.AGY.signedIn() ? View.VISIBLE : View.GONE);
+
+        StringBuilder lines = new StringBuilder(), said = new StringBuilder();
+        Agent linked = null;
+        if (on) {
+            for (AgentService.Status status : AgentService.statuses()) {
+                int state;
+                switch (status.state) {
+                    case RUNNING: state = R.string.kit_agents_running; break;
+                    case RESTARTING: state = R.string.kit_agents_restarting; break;
+                    case GAVE_UP: state = R.string.kit_agents_gave_up; break;
+                    default: state = R.string.kit_agents_starting; break;
+                }
+                if (lines.length() > 0) lines.append('\n');
+                lines.append(getString(R.string.kit_agents_line, getString(status.agent.title), getString(state)));
+                if (!status.said.isEmpty()) {
+                    if (said.length() > 0) said.append("\n\n");
+                    said.append(status.said);
+                }
+                if (status.link != null) linked = status.agent;
+            }
+        }
+        TextView statusView = findViewById(R.id.kit_agents_status);
+        statusView.setVisibility(lines.length() > 0 ? View.VISIBLE : View.GONE);
+        statusView.setText(lines);
+        // What is on the agents' terminals: who is connected, or why one keeps ending.
+        TextView saidView = findViewById(R.id.kit_agents_said);
+        saidView.setVisibility(said.length() > 0 ? View.VISIBLE : View.GONE);
+        if (!said.toString().contentEquals(saidView.getText())) saidView.setText(said);
+        TextView link = findViewById(R.id.kit_agents_link);
+        link.setVisibility(linked != null ? View.VISIBLE : View.GONE);
+        if (linked != null) link.setText(getString(R.string.kit_action_agents_link, getString(linked.title)));
+
+        // Android stops apps in the background unless they are exempt from battery
+        // restrictions; a service that is meant to stay needs the exemption.
+        boolean exempt = Build.VERSION.SDK_INT < Build.VERSION_CODES.M
+            || ((PowerManager) getSystemService(POWER_SERVICE)).isIgnoringBatteryOptimizations(getPackageName());
+        findViewById(R.id.kit_agents_battery).setVisibility(on && !exempt ? View.VISIBLE : View.GONE);
+    }
+
+    /**
+     * The pairing page. It opens with a check; if that leaves no connection, the pairing
+     * starts by itself, and the page follows it until the phone is connected.
+     */
+    private void drawAdb() {
+        AdbLink link = AdbLink.get();
+        AdbLink.Phase phase = link.phase();
+        if (phase == AdbLink.Phase.DISCONNECTED && !mAdbPairingStarted) {
+            // Once per visit: a pairing that ends without a connection is not begun again
+            // behind the user's back; the page then says why and offers to try again.
+            mAdbPairingStarted = true;
+            link.startPairing(this);
+            PairingService.start(this);
+            phase = link.phase();
+        }
+        boolean connected = phase == AdbLink.Phase.CONNECTED;
+        boolean stopped = phase == AdbLink.Phase.DISCONNECTED;
+        boolean busy = !connected && !stopped;
+
+        findViewById(R.id.kit_adb_steps).setVisibility(connected || phase == AdbLink.Phase.CHECKING ? View.GONE : View.VISIBLE);
+        boolean developer = Settings.Global.getInt(getContentResolver(), Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) != 0;
+        findViewById(R.id.kit_adb_developer).setVisibility(developer ? View.GONE : View.VISIBLE);
+        findViewById(R.id.kit_adb_notifications).setVisibility(
+            NotificationManagerCompat.from(this).areNotificationsEnabled() ? View.GONE : View.VISIBLE);
+
+        findViewById(R.id.kit_adb_spinner).setVisibility(busy ? View.VISIBLE : View.GONE);
+        int status;
+        switch (phase) {
+            case CONNECTED: status = R.string.kit_adb_connected; break;
+            case DISCONNECTED: status = R.string.kit_adb_disconnected; break;
+            case CHECKING: status = R.string.kit_adb_checking; break;
+            case CODE_WANTED: status = R.string.kit_adb_code_wanted; break;
+            case PAIRING: status = R.string.kit_adb_pairing; break;
+            case CONNECTING: status = R.string.kit_adb_connecting; break;
+            default: status = R.string.kit_adb_searching; break;
+        }
+        ((TextView) findViewById(R.id.kit_adb_status)).setText(status);
+
+        // What adb said about the last attempt. An empty problem means that wireless
+        // debugging was not found at all.
+        String problem = link.problem();
+        TextView problemView = findViewById(R.id.kit_adb_problem);
+        problemView.setVisibility(problem == null || connected ? View.GONE : View.VISIBLE);
+        if (problem != null) problemView.setText(problem.isEmpty() ? getString(R.string.kit_adb_not_found) : problem);
+
+        findViewById(R.id.kit_adb_code_group).setVisibility(
+            phase == AdbLink.Phase.SEARCHING || phase == AdbLink.Phase.CODE_WANTED ? View.VISIBLE : View.GONE);
+        findViewById(R.id.kit_adb_pair).setEnabled(phase == AdbLink.Phase.CODE_WANTED);
+        findViewById(R.id.kit_adb_retry).setVisibility(stopped ? View.VISIBLE : View.GONE);
+        ((TextView) findViewById(R.id.kit_adb_close)).setText(connected ? R.string.kit_action_done : R.string.kit_action_cancel);
+    }
+
+    private void openSettings(Intent intent) {
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException e) {
+            startActivity(new Intent(Settings.ACTION_SETTINGS));
+        }
     }
 
     private void openPage(String address) {
