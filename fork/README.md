@@ -110,6 +110,36 @@ staying scrollable above the keyboard.
 Each run of `agy` leaves a `dbus-daemon` of its own behind, with or without the app
 ending it. They count against Android's limit on an app's background processes.
 
+## Connecting adb to the phone
+
+Agents operate the phone through adb connected to the phone itself over wireless
+debugging. The first screen has a line for it, "Agents can operate this phone" or not,
+and a page that sets it up.
+
+- `Adb.java` runs the adb from the android-tools package with its server on port 5038
+  (Termux's own uses 5037). `AdbOutput.java` reads its output; `adb connect` exits
+  with 0 when it fails.
+- This adb (1.0.41, android-tools 37.0.0) has no mDNS support, so the ports are found
+  with Android's `NsdManager` (`AdbDiscovery.java`): `_adb-tls-pairing._tcp` while the
+  pairing dialog is open, `_adb-tls-connect._tcp` while wireless debugging is on. Only
+  a service at one of this phone's own addresses counts; other devices on the Wi-Fi
+  announce theirs too.
+- `AdbLink.java` holds the state. Every time the screen comes to the front it checks
+  `adb devices` and, if nothing is connected, connects to the port wireless debugging
+  uses now; that is how a changed port is followed. If that fails, the page starts a
+  pairing: `PairingService.java` waits for the pairing dialog and asks for the six
+  digits in a notification, which can be answered on top of Settings (the digits stop
+  working when the dialog closes, and it closes when Settings is left). The page also
+  has a field for the digits, for people who put Settings beside it in split screen.
+- An app in the background has no network on Android 17, not even to itself: started
+  then, adb hangs and each attempt leaves an adb server behind. So the check runs only
+  while the screen is in front. The agent service (step 4) has a foreground service
+  and can check at any time.
+
+Checked on the phone: nothing on the screen yet. Checked without the screen: with the
+app in the background adb hangs, as described above. The output formats in
+`AdbOutputTest` are what this adb printed on the phone.
+
 ## Found along the way
 
 - `glibc` and `openssl-glibc` ship a `conffiles` list that `dpkg-deb -b` rejects, so the

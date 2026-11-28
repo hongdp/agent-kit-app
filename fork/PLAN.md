@@ -50,8 +50,10 @@ and restored afterwards; README.md has the commands.
 Built, partly tested (2026-11-27): sign-in from the first screen, step 2. README.md,
 "Signing in", has how it works and what was checked.
 
-Not started: steps 3 to 6. Apart from the first screen, the app still looks and
-behaves like Termux.
+Built, not tested on the phone (2026-11-27): pairing and connecting adb, step 3.
+README.md, "Connecting adb to the phone".
+
+Not started: steps 4 to 6.
 
 ## What to build next, in order
 
@@ -79,7 +81,12 @@ behaves like Termux.
    as an embedded terminal; the terminal is the fallback. What is left:* see a sign-in
    through to the "signed in" screen for each agent, on an install that is not signed
    in; the other points listed under "Signing in" in README.md.
-3. **Wireless debugging pairing.** A screen that walks the user through Developer
+3. **Wireless debugging pairing.** *Built; what is left:* try it on the phone: the
+   line on the first screen, reconnecting after the port changed, and a pairing with
+   the code typed into the notification. Reconnecting while the app is not on screen
+   is for the service of step 4.
+
+   What it was asked to do: A screen that walks the user through Developer
    options, takes the pairing code from a notification input (as Shizuku does), and
    finds the pairing and connect ports with Android's `NsdManager`
    (`_adb-tls-pairing._tcp`, `_adb-tls-connect._tcp`) so the user never types a port.
