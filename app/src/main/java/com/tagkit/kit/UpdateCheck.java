@@ -22,7 +22,7 @@ import java.nio.charset.StandardCharsets;
  * day, when the first screen is open, this asks GitHub for the latest release and keeps
  * the answer; the screen then offers the release's page. Nothing is downloaded or
  * installed here. Nothing about the user is sent: it is a plain request for a public page.
- * As long as there is no release the request fails, and no update is offered.
+ * If the request fails, no update is offered.
  */
 final class UpdateCheck {
 

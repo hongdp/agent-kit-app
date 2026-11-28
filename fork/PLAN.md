@@ -26,8 +26,8 @@ the agents, adb to the phone itself, and remote control.
 | Coexistence | The app must install next to the official Termux and leave it untouched. |
 | Migration | Data must move from Termux into this app with no manual fixing afterwards. |
 
-Not decided yet: the release signing key (the owner will hold it) and the first version
-number.
+The release signing key was made on 2026-11-28: the owner holds the keystore, and the
+repository has it as secrets for the release workflow. The first version is 0.1.0.
 
 ## Where things stand
 
@@ -115,9 +115,9 @@ Not started: the rest of step 5 (the Termux:API commands agents do not use).
    apps is done by pasting), notifications, battery, wake lock. Then the rest.
 6. **Release.** *Built:* the version scheme, signing with a key from the environment,
    `fork/CHANGELOG.md`, a workflow that publishes a release when a tag is pushed, and
-   the update check. *Left, for the owner:* the keystore and its four secrets, the
-   first version number, and pushing the first tag;
-   README.md, "Releasing", lists the steps.
+   the update check. 0.1.0 was released through the workflow on 2026-11-28; README.md,
+   "Releasing", lists the steps for the next one. *Left:* an APK from the release page
+   has not been installed on a phone yet.
 
    What it was asked to do: Signed release build, version, changelog, update check.
 
