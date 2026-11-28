@@ -106,6 +106,6 @@ assert "kitVersion" not in t
 p.write_text(t + """
 # tagkit: Agent Kit's own version, as major.minor.patch: the latest release, which is what
 # a build from source then calls itself. The release workflow sets it from the tag.
-kitVersion=0.1.0
+kitVersion=0.1.1
 """)
 print("wired")
