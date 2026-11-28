@@ -61,6 +61,11 @@ enum Agent {
         this.clientPage = clientPage;
     }
 
+    /** Whether every start of it has a session bus started that stays behind; see {@link SessionBuses}. */
+    boolean leavesSessionBus() {
+        return this == AGY;
+    }
+
     /** Whether this phone can run it. Claude Code is arm64-only; Codex CLI is 64-bit only. */
     boolean supported() {
         String abi = Build.SUPPORTED_ABIS[0];

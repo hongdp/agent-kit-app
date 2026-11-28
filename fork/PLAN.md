@@ -99,10 +99,8 @@ Not started: the rest of step 5 (the Termux:API commands agents do not use).
    (`_adb-tls-pairing._tcp`, `_adb-tls-connect._tcp`) so the user never types a port.
    Reconnect automatically when the port changes.
 4. **Agent service.** *Built; what is left:* a restart of the phone, and an agent
-   operating the phone from a session started in the Claude app. Each run of `agy`
-   leaves a `dbus-daemon` behind; with restarts they add up and count against
-   Android's limit on background processes. Decide whether the app may turn wireless
-   debugging back on after a restart (README.md, "Remote control").
+   operating the phone from a session started in the Claude app. Decide whether the app
+   may turn wireless debugging back on after a restart (README.md, "Remote control").
 
    What it was asked to do: A foreground service that starts `claude remote-control` (and
    optionally `agy --remote-control`) in a project folder containing the instruction

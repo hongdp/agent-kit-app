@@ -135,8 +135,16 @@ rewritten and the command ended, which is what success looks like, but nobody wa
 watching the screen); a code typed for Antigravity; the terminal button; the page
 staying scrollable above the keyboard.
 
-Each run of `agy` leaves a `dbus-daemon` of its own behind, with or without the app
-ending it. They count against Android's limit on an app's background processes.
+Each start of `agy` has a `dbus-daemon` started that puts itself in the background and
+stays when `agy` ends; such processes count against Android's limit on what apps keep
+running outside their own process. Nothing says which `agy` a bus belongs to, so
+`SessionBuses.java` notes which launched session buses exist before the app starts
+`agy`, for a sign-in or for remote control, and ends the ones that have appeared since
+when that `agy` has ended. A bus that something else in the terminal had started in the
+meantime would go with it; the bus of an `agy` that the service found running after it
+was itself restarted stays. Checked on the phone (2026-11-28): ending `agy` under
+remote control removed its bus within four seconds, and the `agy` started in its place
+had one of its own. Not checked for a sign-in.
 
 ## Connecting adb to the phone
 
@@ -230,7 +238,8 @@ gets past its question and shows its address; Codex CLI stays running via
 and "Pair device" generated a manual pairing code that paired the phone with the
 ChatGPT app; an agent whose process is ended is back within ten seconds; after an update
 of the app the service and agents come back by themselves; turning it off ends them. With
-the cards, all three agents were seen running with their switches on after an update. Not
+the cards, all three agents were seen running with their switches on after an update, and
+were still running, never restarted, 10 h 38 min later, the next morning. Not
 checked: a restart of the phone, the battery exemption button, an agent actually operating
 the phone from a session started in the Claude or ChatGPT app, and, on the cards,
 Uninstall, Sign out and Install (for Codex, `setup.sh codex` was run and verified via

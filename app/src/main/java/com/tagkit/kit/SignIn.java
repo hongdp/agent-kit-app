@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 
 /**
  * One sign-in of an agent, driven from the setup screen instead of a terminal.
@@ -64,6 +65,8 @@ final class SignIn {
     private boolean mPageOpened;
     private boolean mCodeSubmitted;
     private boolean mMenuAnswered;
+    /** The session buses there were before the command was started, if it leaves one behind. */
+    @Nullable private Set<Integer> mBusesBefore;
 
     private SignIn(Agent agent, TerminalSession session) {
         this.agent = agent;
@@ -94,6 +97,7 @@ final class SignIn {
 
         // The screen opens the page when the address appears, so that it happens once and
         // while this app is in front. BROWSER keeps the command from opening it as well.
+        Set<Integer> busesBefore = agent.leavesSessionBus() ? SessionBuses.running() : null;
         List<String> arguments = new ArrayList<>();
         arguments.add("BROWSER=" + TermuxConstants.TERMUX_BIN_PREFIX_DIR_PATH + "/true");
         arguments.addAll(Arrays.asList(agent.signInCommand()));
@@ -105,6 +109,7 @@ final class SignIn {
         // happens when it is shown. This one is not shown.
         session.getTerminalSession().updateSize(COLUMNS, ROWS, 10, 20);
         sCurrent = new SignIn(agent, session.getTerminalSession());
+        sCurrent.mBusesBefore = busesBefore;
         return sCurrent;
     }
 
@@ -125,11 +130,13 @@ final class SignIn {
 
         if (!mSession.isRunning()) {
             mState = mSession.getExitStatus() == 0 && agent.signedIn() ? State.SUCCEEDED : State.FAILED;
+            endBuses();
         } else if (!agent.signInCommandEnds() && agent.credentials().lastModified() >= mStarted) {
             // This command goes on to its normal screen after signing in; nobody is going
             // to use it there.
             mState = State.SUCCEEDED;
             mSession.finishIfRunning();
+            endBuses();
         } else {
             mState = mPage != null ? State.WAITING : State.STARTING;
         }
@@ -175,7 +182,13 @@ final class SignIn {
     /** Stops the command if it is still running and forgets this sign-in. */
     void end() {
         mSession.finishIfRunning();
+        endBuses();
         if (sCurrent == this) sCurrent = null;
+    }
+
+    private void endBuses() {
+        if (mBusesBefore != null) SessionBuses.endStartedSince(mBusesBefore);
+        mBusesBefore = null;
     }
 
 }
