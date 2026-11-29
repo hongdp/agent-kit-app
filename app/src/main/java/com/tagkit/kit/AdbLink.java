@@ -6,11 +6,13 @@ import android.os.Looper;
 
 import androidx.annotation.Nullable;
 
-import java.util.concurrent.CountDownLatch;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * The adb connection from this phone to itself, which is how the agents operate it:
@@ -50,6 +52,10 @@ final class AdbLink {
     private static final long FIND_CONNECTION_MS = 10_000;
     /** After pairing, Android takes a moment to announce the connection service. */
     private static final long FIND_CONNECTION_AFTER_PAIRING_MS = 20_000;
+    /** Wait briefly after a Wi-Fi switch for Android to restart wireless debugging. */
+    private static final long NETWORK_SETTLE_MS = 1_500;
+    /** Follow-up check if the new wireless debugging port was not announced yet right after a Wi-Fi switch. */
+    private static final long NETWORK_RETRY_MS = 5_000;
 
     private static final AdbLink INSTANCE = new AdbLink();
 
@@ -62,9 +68,12 @@ final class AdbLink {
 
     private Phase mPhase = Phase.UNKNOWN;
     private boolean mChecking;
+    private boolean mRecheckPending;
+    private boolean mRetryOnDisconnect;
     private String mProblem;
     private long mVersion;
     private Runnable mObserver;
+    @Nullable private Runnable mPendingNetworkCheck;
     private AdbDiscovery mPairingDiscovery;
     private int mPairingPort;
 
@@ -87,6 +96,9 @@ final class AdbLink {
             if (mPhase == Phase.OFF) set(Phase.UNKNOWN, null);
             check(app);
         } else {
+            cancelScheduledNetworkCheck();
+            mRecheckPending = false;
+            mRetryOnDisconnect = false;
             stopDiscovery();
             set(Phase.OFF, null);
             if (Adb.installed()) mWorker.execute(() -> Adb.shutDown(app));
@@ -133,11 +145,15 @@ final class AdbLink {
             if (mPhase != Phase.OFF) set(Phase.OFF, null);
             return;
         }
-        if (pairing() || mChecking || !Adb.installed()) return;
+        if (pairing() || !Adb.installed()) return;
+        if (mChecking) {
+            mRecheckPending = true;
+            return;
+        }
         Context app = context.getApplicationContext();
         mChecking = true;
         // A connection that was there a moment ago is shown as there until it is known
-        // to be gone; the agent service checks every half minute.
+        // to be gone; the agent service checks every half minute and on Wi-Fi changes.
         if (mPhase != Phase.CONNECTED) set(Phase.CHECKING, null);
         mWorker.execute(() -> {
             String problem = connect(app, FIND_CONNECTION_MS);
@@ -146,8 +162,44 @@ final class AdbLink {
                 if (pairing() || mPhase == Phase.OFF) return;
                 Phase phase = problem == null ? Phase.CONNECTED : Phase.DISCONNECTED;
                 if (phase != mPhase || phase == Phase.DISCONNECTED) set(phase, problem);
+                if (mRecheckPending) {
+                    mRecheckPending = false;
+                    check(app);
+                } else if (phase == Phase.CONNECTED) {
+                    mRetryOnDisconnect = false;
+                } else if (mRetryOnDisconnect) {
+                    mRetryOnDisconnect = false;
+                    scheduleNetworkCheck(app, NETWORK_RETRY_MS);
+                }
             });
         });
+    }
+
+    /**
+     * Called when the phone switches Wi-Fi or gets a new Wi-Fi address: wireless debugging
+     * picks a new TLS port, so reconnect right away instead of waiting for the periodic tick.
+     */
+    void onNetworkChanged(Context context) {
+        if (!enabled(context) || pairing() || !Adb.installed()) return;
+        Context app = context.getApplicationContext();
+        mRetryOnDisconnect = true;
+        scheduleNetworkCheck(app, NETWORK_SETTLE_MS);
+    }
+
+    private void scheduleNetworkCheck(Context app, long delayMs) {
+        cancelScheduledNetworkCheck();
+        mPendingNetworkCheck = () -> {
+            mPendingNetworkCheck = null;
+            check(app);
+        };
+        mMain.postDelayed(mPendingNetworkCheck, delayMs);
+    }
+
+    private void cancelScheduledNetworkCheck() {
+        if (mPendingNetworkCheck != null) {
+            mMain.removeCallbacks(mPendingNetworkCheck);
+            mPendingNetworkCheck = null;
+        }
     }
 
     /** Starts waiting for the pairing dialog. The digits come through {@link #submitCode}. */
@@ -219,44 +271,71 @@ final class AdbLink {
      */
     @Nullable
     private String connect(Context context, long findMs) {
-        if (AdbOutput.hasDevice(Adb.devices(context))) return null;
-        int port = findPort(context, AdbDiscovery.CONNECTION, findMs);
-        if (port < 0) return "";
-        String connected = Adb.connect(context, port);
-        if (AdbOutput.connected(connected) && AdbOutput.hasDevice(Adb.devices(context))) return null;
-        return AdbOutput.lastLine(connected);
+        String devices = Adb.devices(context);
+        disconnectStale(context, devices);
+        if (AdbOutput.hasDevice(devices)) return null;
+        return connectViaDiscovery(context, findMs);
+    }
+
+    private static void disconnectStale(Context context, String devicesOutput) {
+        for (String serial : AdbOutput.staleSerials(devicesOutput)) {
+            Adb.disconnect(context, serial);
+        }
     }
 
     /**
-     * Waits for a service of this phone to be announced. Blocks; not for the main thread.
-     *
-     * @return its port, or -1 if none was announced in time
+     * Listens for this phone's wireless debugging connection service and tries every
+     * announced port until one connects or the timeout expires. Keeping discovery open
+     * across a failed attempt lets us skip a stale cached port right after a Wi-Fi switch.
      */
-    private int findPort(Context context, String type, long timeoutMs) {
-        AtomicInteger port = new AtomicInteger(-1);
-        CountDownLatch found = new CountDownLatch(1);
+    @Nullable
+    private String connectViaDiscovery(Context context, long timeoutMs) {
+        BlockingQueue<Integer> ports = new LinkedBlockingQueue<>();
         AdbDiscovery[] discovery = new AdbDiscovery[1];
         mMain.post(() -> {
-            discovery[0] = new AdbDiscovery(context, type, new AdbDiscovery.Listener() {
+            discovery[0] = new AdbDiscovery(context, AdbDiscovery.CONNECTION, new AdbDiscovery.Listener() {
                 @Override
-                public void found(int p) {
-                    port.set(p);
-                    found.countDown();
+                public void found(int port) {
+                    ports.offer(port);
                 }
 
                 @Override public void lost() {}
             });
             discovery[0].start();
         });
+
+        Set<Integer> tried = new HashSet<>();
+        String lastProblem = "";
+        long deadline = System.currentTimeMillis() + timeoutMs;
         try {
-            found.await(timeoutMs, TimeUnit.MILLISECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
+            while (true) {
+                long remaining = deadline - System.currentTimeMillis();
+                if (remaining <= 0) break;
+                Integer port;
+                try {
+                    port = ports.poll(remaining, TimeUnit.MILLISECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+                if (port == null) break;
+                if (!tried.add(port)) continue;
+
+                String connected = Adb.connect(context, port);
+                String devices = Adb.devices(context);
+                disconnectStale(context, devices);
+                if (AdbOutput.connected(connected) && AdbOutput.hasDevice(devices)) {
+                    return null;
+                }
+                Adb.disconnect(context, "127.0.0.1:" + port);
+                lastProblem = AdbOutput.lastLine(connected);
+            }
+        } finally {
+            mMain.post(() -> {
+                if (discovery[0] != null) discovery[0].stop();
+            });
         }
-        mMain.post(() -> {
-            if (discovery[0] != null) discovery[0].stop();
-        });
-        return port.get();
+        return lastProblem;
     }
 
 }

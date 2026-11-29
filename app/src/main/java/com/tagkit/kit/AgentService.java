@@ -103,6 +103,12 @@ public final class AgentService extends Service {
     private static final long FAST_TICK_MS = 500;
     private static final long PAIRING_TIMEOUT_MS = 35_000;
     private static final long ADB_CHECK_MS = 30_000;
+    /** Wait after starting agy before checking its log, so it has time to connect. */
+    private static final long AGY_STARTUP_GRACE_MS = 20_000;
+    private static final long AGY_HEALTH_CHECK_MS = 10_000;
+    /** Give agy's own reconnect loop a chance before restarting a wedged session. */
+    private static final long AGY_UNHEALTHY_GRACE_MS = 20_000;
+    private static final long AGY_HEALTH_RESTART_COOLDOWN_MS = 60_000;
     /** An agent that ends sooner than this after starting has probably not worked at all. */
     private static final long SOON_MS = 60_000;
     private static final int GIVE_UP_AFTER = 4;
@@ -194,6 +200,9 @@ public final class AgentService extends Service {
         String pairingError;
         /** The session buses there were before this agent was started, if it leaves one behind. */
         @Nullable Set<Integer> busesBefore;
+        /** Canonical path of agy's cli.log before this run started ("" if none), or null if adopted. */
+        @Nullable String agyLogBeforeStart;
+        long healthCheckedAt, unhealthySince, lastHealthRestartAt;
 
         Run(Agent agent) {
             this.agent = agent;
@@ -235,10 +244,12 @@ public final class AgentService extends Service {
             }
             if (session.isRunning()) {
                 state = State.RUNNING;
+                if (agent == Agent.AGY) checkAgyHealth(now);
                 return;
             }
             failures = now - startedAt < SOON_MS ? failures + 1 : 1;
             session = null;
+            unhealthySince = 0;
             endBuses();
             pairingPending = false;
             pairingCode = null;
@@ -258,12 +269,20 @@ public final class AgentService extends Service {
                 session = existing.getTerminalSession();
                 // Whichever bus it had started is not known any more; that one stays.
                 busesBefore = null;
+                agyLogBeforeStart = null;
             } else {
                 busesBefore = agent.leavesSessionBus() ? SessionBuses.running() : null;
+                if (agent == Agent.AGY) {
+                    String prev = AgyHealth.canonicalPath(AgyHealth.logFile());
+                    agyLogBeforeStart = prev == null ? "" : prev;
+                } else {
+                    agyLogBeforeStart = null;
+                }
                 TermuxSession created = mTerminal.createTermuxSession(TermuxConstants.TERMUX_BIN_PREFIX_DIR_PATH + "/env",
                     command(agent), null, AgentProject.folder().getPath(), false, name);
                 if (created == null) {
                     busesBefore = null;
+                    agyLogBeforeStart = null;
                     failures++;
                     state = failures >= GIVE_UP_AFTER ? State.GAVE_UP : State.RESTARTING;
                     restartAt = now + AgentOutput.restartDelayMs(failures);
@@ -275,6 +294,8 @@ public final class AgentService extends Service {
                 trustAnswered = false;
             }
             startedAt = now;
+            healthCheckedAt = 0;
+            unhealthySince = 0;
             state = State.STARTING;
             said = "";
             link = null;
@@ -286,7 +307,48 @@ public final class AgentService extends Service {
         void end() {
             if (session != null) session.finishIfRunning();
             session = null;
+            unhealthySince = 0;
             endBuses();
+        }
+
+        /**
+         * Restarts {@code agy --remote-control} if its WebChannel / signaling loop stays
+         * wedged after a network switch while the phone already has validated internet.
+         */
+        private void checkAgyHealth(long now) {
+            if (now - startedAt < AGY_STARTUP_GRACE_MS) return;
+            if (now - lastHealthRestartAt < AGY_HEALTH_RESTART_COOLDOWN_MS) return;
+            if (now - healthCheckedAt < AGY_HEALTH_CHECK_MS) return;
+            healthCheckedAt = now;
+
+            AgyHealth.Status status = AgyHealth.assessFile(AgyHealth.logFile(), startedAt, agyLogBeforeStart);
+            if (status == AgyHealth.Status.HEALTHY) {
+                unhealthySince = 0;
+                return;
+            }
+            if (unhealthySince == 0) {
+                unhealthySince = now;
+                return;
+            }
+            if (now - unhealthySince < AGY_UNHEALTHY_GRACE_MS) return;
+            if (mNetworkMonitor != null && !mNetworkMonitor.hasValidatedNetwork()) return;
+
+            Logger.logWarn(LOG_TAG, "Restarting Antigravity remote control after stalled connection");
+            lastHealthRestartAt = now;
+            end();
+            state = State.RESTARTING;
+            restartAt = now + TICK_MS;
+        }
+
+        /** Wakes an agent that gave up or backed off while the phone was offline. */
+        void wakeAfterNetworkRecovery(long now) {
+            healthCheckedAt = 0;
+            if (session == null && (state == State.GAVE_UP || (state == State.RESTARTING && restartAt > now))) {
+                if (now - lastHealthRestartAt < TICK_MS) return;
+                failures = 0;
+                state = State.RESTARTING;
+                restartAt = now;
+            }
         }
 
         private void endBuses() {
@@ -321,6 +383,7 @@ public final class AgentService extends Service {
     private ServiceConnection mTerminalConnection;
     private PowerManager.WakeLock mWakeLock;
     private WifiManager.WifiLock mWifiLock;
+    private NetworkMonitor mNetworkMonitor;
     private boolean mStarted;
     private long mAdbCheckedAt;
     private int mPairingSeq;
@@ -370,6 +433,7 @@ public final class AgentService extends Service {
         // Destroyed without being stopped: the sessions stay, for the next start to find.
         if (sInstance == this) sInstance = null;
         mHandler.removeCallbacks(mTick);
+        stopNetworkMonitor();
         releaseLocks();
         if (mTerminalConnection != null) unbindService(mTerminalConnection);
         sRunning = false;
@@ -404,6 +468,19 @@ public final class AgentService extends Service {
             mWifiLock = wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "tagkit:agents");
             mWifiLock.acquire();
         }
+
+        mNetworkMonitor = new NetworkMonitor(this, new NetworkMonitor.Listener() {
+            @Override
+            public void onNetworkChanged(boolean isWifi, boolean validated) {
+                handleNetworkRecovery(isWifi, validated);
+            }
+
+            @Override
+            public void onNetworkValidated(boolean isWifi) {
+                handleNetworkRecovery(isWifi, true);
+            }
+        });
+        mNetworkMonitor.start();
 
         Intent terminal = new Intent(this, TermuxService.class);
         startService(terminal);
@@ -446,6 +523,7 @@ public final class AgentService extends Service {
 
     private void shutDown() {
         mHandler.removeCallbacks(mTick);
+        stopNetworkMonitor();
         for (Run run : mRuns) run.end();
         mRuns.clear();
         releaseLocks();
@@ -455,6 +533,28 @@ public final class AgentService extends Service {
         sVersion++;
         stopForeground(true);
         stopSelf();
+    }
+
+    private void stopNetworkMonitor() {
+        if (mNetworkMonitor != null) {
+            mNetworkMonitor.stop();
+            mNetworkMonitor = null;
+        }
+    }
+
+    private void handleNetworkRecovery(boolean isWifi, boolean validated) {
+        long now = System.currentTimeMillis();
+        if (isWifi) {
+            mAdbCheckedAt = now;
+            AdbLink.get().onNetworkChanged(this);
+        }
+        if (validated) {
+            for (Run run : mRuns) run.wakeAfterNetworkRecovery(now);
+            if (mTerminal != null) {
+                mHandler.removeCallbacks(mTick);
+                mHandler.post(mTick);
+            }
+        }
     }
 
     private void releaseLocks() {

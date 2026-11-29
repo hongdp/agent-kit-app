@@ -1,5 +1,8 @@
 package com.tagkit.kit;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /** Reads what the adb command prints. Its exit status alone does not say whether it worked. */
 final class AdbOutput {
 
@@ -32,6 +35,21 @@ final class AdbOutput {
             if (fields.length == 2 && fields[1].equals("device")) return true;
         }
         return false;
+    }
+
+    /**
+     * Serials listed by "adb devices" that are not usable (such as "offline" or
+     * "unauthorized" entries left behind after wireless debugging changed port).
+     */
+    static List<String> staleSerials(String output) {
+        List<String> stale = new ArrayList<>();
+        for (String line : output.split("\n")) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty() || trimmed.startsWith("List of devices") || trimmed.startsWith("* daemon")) continue;
+            String[] fields = trimmed.split("\\s+");
+            if (fields.length == 2 && !fields[1].equals("device")) stale.add(fields[0]);
+        }
+        return stale;
     }
 
     /** The last line that says something, for showing why a command failed. */

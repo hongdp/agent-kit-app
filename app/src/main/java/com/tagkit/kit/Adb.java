@@ -49,6 +49,11 @@ final class Adb {
         return run(context, "connect", HOST + ":" + port);
     }
 
+    /** Drops one connection, such as an offline entry left behind after a Wi-Fi switch. */
+    static String disconnect(Context context, String serial) {
+        return run(context, "disconnect", serial);
+    }
+
     static String devices(Context context) {
         return run(context, "devices");
     }

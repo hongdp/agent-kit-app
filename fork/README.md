@@ -217,8 +217,18 @@ agent's switch is on.
 - The sessions are not login shells, so the service gives them what a login adds:
   the adb server port 5038, `~/.local/bin` on the path, and termux-exec.
 - It is a foreground service with a wake lock and a Wi-Fi lock, so the phone answers
-  with its screen off; that costs battery. Every 30 s it has `AdbLink` check the adb
-  connection, which follows the port of wireless debugging without anyone looking.
+  with its screen off; that costs battery. Every 30 s — and immediately when Android's
+  `NetworkCallback` (`NetworkMonitor.java`) reports a Wi-Fi change — it has `AdbLink`
+  drop stale offline entries and reconnect through `NsdManager` (`_adb-tls-connect._tcp`)
+  without exposing port 5555. During discovery, `AdbLink` keeps listening until a port
+  actually connects so a stale cached mDNS port from the previous Wi-Fi does not block
+  recovery.
+- When validated internet returns after an outage or network switch, agents that backed
+  off or gave up (`GAVE_UP`) are woken immediately. For Antigravity CLI, `AgyHealth.java`
+  also checks the tail of `~/.gemini/antigravity-cli/cli.log`: if WebChannel stays closed
+  (`Failed before open` / `Connection loop exited`) or transport-level signaling polls
+  keep failing after a network switch while validated internet is up, the service restarts
+  `agy --remote-control` (and cleans up its D-Bus session bus) so it does not stay wedged.
 - "On" is a preference. `BootReceiver` starts the service again after a boot or an
   update of the app, and the system restarts it after killing the app; a session that
   is still there is taken over, not started twice.
