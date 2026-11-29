@@ -43,6 +43,18 @@ public class AdbOutputTest {
     }
 
     @Test
+    public void staleSerialsListsOfflineAndUnauthorizedEntriesOnly() {
+        Assert.assertEquals(Collections.emptyList(),
+            AdbOutput.staleSerials("List of devices attached\n127.0.0.1:41235\tdevice\n\n"));
+        Assert.assertEquals(Collections.emptyList(),
+            AdbOutput.staleSerials("* daemon not running; starting now at tcp:5038\n* daemon started successfully\nList of devices attached\n\n"));
+        Assert.assertEquals(Collections.singletonList("127.0.0.1:40795"),
+            AdbOutput.staleSerials("List of devices attached\n127.0.0.1:40795\toffline\n127.0.0.1:33421\tdevice\n"));
+        Assert.assertEquals(Arrays.asList("127.0.0.1:40795", "127.0.0.1:44743"),
+            AdbOutput.staleSerials("List of devices attached\n127.0.0.1:40795\toffline\n127.0.0.1:44743\tunauthorized\n"));
+    }
+
+    @Test
     public void lastLineIsTheReasonNotTheServerStarting() {
         Assert.assertEquals("failed to connect to '127.0.0.1:9': Connection refused",
             AdbOutput.lastLine("* daemon not running; starting now at tcp:5038\n* daemon started successfully\nfailed to connect to '127.0.0.1:9': Connection refused\n\n"));
