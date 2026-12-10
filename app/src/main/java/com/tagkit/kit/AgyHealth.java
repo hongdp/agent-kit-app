@@ -10,7 +10,7 @@ import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Checks whether a running Antigravity CLI ({@code agy --remote-control}) session still
+ * Checks whether a running Antigravity CLI ({@code agy --remote-control --continue}) session still
  * has a working remote-control connection, by reading the tail of its log file.
  *
  * After a Wi-Fi switch on Android, {@code agy}'s process stays alive while its WebChannel

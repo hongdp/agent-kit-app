@@ -185,7 +185,9 @@ already paired. The output formats in `AdbOutputTest` are what this adb printed 
 
 "Remote on" on an agent's card has `AgentService.java` keep that agent's remote
 control running: `claude remote-control`, so that the phone can be chosen in the Claude
-app under Code; `agy --remote-control`, which names a web page to drive it from; or
+app under Code; `agy --remote-control --continue`, which names a web page to drive it from
+(and `--continue` reuses the last workspace conversation across restarts instead of leaving
+a fresh empty "Untitled Conversation" behind each time); or
 Codex CLI via `fork/assets/tagkit/codex/remote-control.sh` (which drives `codex
 app-server --stdio` and sends `remoteControl/enable` with `ephemeral: true`, because
 `codex remote-control --no-daemon` binds a Unix socket under `/tmp` which on Android is
@@ -228,7 +230,7 @@ agent's switch is on.
   also checks the tail of `~/.gemini/antigravity-cli/cli.log`: if WebChannel stays closed
   (`Failed before open` / `Connection loop exited`) or transport-level signaling polls
   keep failing after a network switch while validated internet is up, the service restarts
-  `agy --remote-control` (and cleans up its D-Bus session bus) so it does not stay wedged.
+  `agy --remote-control --continue` (and cleans up its D-Bus session bus) so it does not stay wedged.
 - "On" is a preference. `BootReceiver` starts the service again after a boot or an
   update of the app, and the system restarts it after killing the app; a session that
   is still there is taken over, not started twice.

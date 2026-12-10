@@ -37,7 +37,7 @@ import java.util.Set;
 
 /**
  * Keeps the agents reachable from the user's other devices: runs "claude remote-control",
- * "agy --remote-control", and Codex remote control (through "codex app-server --stdio"),
+ * "agy --remote-control --continue", and Codex remote control (through "codex app-server --stdio"),
  * whichever the user has switched on, in the phone project folder, starts them again when
  * they end, and comes back after the app was killed or the phone restarted.
  *
@@ -312,7 +312,7 @@ public final class AgentService extends Service {
         }
 
         /**
-         * Restarts {@code agy --remote-control} if its WebChannel / signaling loop stays
+         * Restarts {@code agy --remote-control --continue} if its WebChannel / signaling loop stays
          * wedged after a network switch while the phone already has validated internet.
          */
         private void checkAgyHealth(long now) {
