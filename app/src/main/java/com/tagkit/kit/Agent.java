@@ -181,11 +181,13 @@ enum Agent {
                 return new String[]{TermuxConstants.TERMUX_BIN_PREFIX_DIR_PATH + "/claude", "remote-control",
                     "--name", name, "--permission-mode", "auto"};
             case AGY:
-                // --continue reuses the last workspace conversation on restart instead of
-                // creating a new empty "Untitled Conversation" every time agy reconnects
-                // or auto-updates; when none exists yet, agy starts a new one.
+                // "agy remote-control start" refuses on Android because there is no OS service
+                // manager (systemd/launchd), so AgentService supervises its foreground entry
+                // point directly. Unlike interactive "agy --remote-control", serve reuses one
+                // persistent installation_uuid and cliRemoteControlHostname across restarts
+                // instead of leaving an offline entry behind on every start.
                 return new String[]{TermuxConstants.TERMUX_HOME_DIR_PATH + "/.local/bin/agy",
-                    "--remote-control", "--continue"};
+                    "remote-control", "serve"};
             case CODEX:
                 // On Android, "codex remote-control --no-daemon" creates a Unix socket under /tmp,
                 // which fails Codex's socket-parent ownership check; this helper enables remote

@@ -14,6 +14,9 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
@@ -37,7 +40,7 @@ import java.util.Set;
 
 /**
  * Keeps the agents reachable from the user's other devices: runs "claude remote-control",
- * "agy --remote-control --continue", and Codex remote control (through "codex app-server --stdio"),
+ * "agy remote-control serve", and Codex remote control (through "codex app-server --stdio"),
  * whichever the user has switched on, in the phone project folder, starts them again when
  * they end, and comes back after the app was killed or the phone restarted.
  *
@@ -101,6 +104,8 @@ public final class AgentService extends Service {
 
     private static final long TICK_MS = 2_000;
     private static final long FAST_TICK_MS = 500;
+    /** Time to let an agent exit cleanly after SIGTERM before falling back to SIGKILL. */
+    private static final long GRACEFUL_STOP_MS = 3_000;
     private static final long PAIRING_TIMEOUT_MS = 35_000;
     private static final long ADB_CHECK_MS = 30_000;
     /** Wait after starting agy before checking its log, so it has time to connect. */
@@ -188,7 +193,9 @@ public final class AgentService extends Service {
         final Agent agent;
         TerminalSession session;
         State state = State.STARTING;
-        long startedAt, restartAt;
+        /** Whether this run should stay running; false while waiting for a disabled agent to exit. */
+        boolean wanted = true;
+        long startedAt, restartAt, stoppingSince;
         int failures;
         boolean trustAnswered;
         String said = "";
@@ -209,6 +216,24 @@ public final class AgentService extends Service {
         }
 
         void tick(long now) {
+            if (stoppingSince != 0) {
+                if (session != null && session.isRunning()) {
+                    if (now - stoppingSince < GRACEFUL_STOP_MS) return;
+                    session.finishIfRunning();
+                    // Give the killed process a moment to be reaped before starting a new one.
+                    restartAt = Math.max(restartAt, now + TICK_MS);
+                }
+                session = null;
+                stoppingSince = 0;
+                unhealthySince = 0;
+                endBuses();
+                if (wanted) {
+                    state = State.RESTARTING;
+                    if (restartAt == 0) restartAt = now;
+                }
+                return;
+            }
+            if (!wanted) return;
             if (session == null) {
                 if (state != State.GAVE_UP && now >= restartAt) start(now);
                 return;
@@ -273,6 +298,7 @@ public final class AgentService extends Service {
             } else {
                 busesBefore = agent.leavesSessionBus() ? SessionBuses.running() : null;
                 if (agent == Agent.AGY) {
+                    AgyConfig.ensureHostname(Build.MODEL);
                     String prev = AgyHealth.canonicalPath(AgyHealth.logFile());
                     agyLogBeforeStart = prev == null ? "" : prev;
                 } else {
@@ -304,15 +330,50 @@ public final class AgentService extends Service {
             pairingError = null;
         }
 
-        void end() {
-            if (session != null) session.finishIfRunning();
-            session = null;
+        boolean isStopping() {
+            return stoppingSince != 0;
+        }
+
+        /**
+         * Asks the agent to exit cleanly with SIGTERM so it can close remote tunnels and lock
+         * files. {@link #tick} falls back to SIGKILL after {@link #GRACEFUL_STOP_MS}.
+         */
+        void beginStop(long now) {
+            if (session == null || !session.isRunning()) {
+                session = null;
+                stoppingSince = 0;
+                unhealthySince = 0;
+                endBuses();
+                return;
+            }
+            if (stoppingSince != 0) return;
             unhealthySince = 0;
+            pairingPending = false;
+            pairingCode = null;
+            int pid = session.getPid();
+            if (pid > 0) {
+                try {
+                    Os.kill(pid, OsConstants.SIGTERM);
+                    stoppingSince = now;
+                    return;
+                } catch (ErrnoException e) {
+                    if (e.errno == OsConstants.ESRCH) {
+                        session = null;
+                        stoppingSince = 0;
+                        endBuses();
+                        return;
+                    }
+                    Logger.logWarn(LOG_TAG, "Cannot send SIGTERM to " + agent + " (" + pid + "): " + e.getMessage());
+                }
+            }
+            session.finishIfRunning();
+            session = null;
+            stoppingSince = 0;
             endBuses();
         }
 
         /**
-         * Restarts {@code agy --remote-control --continue} if its WebChannel / signaling loop stays
+         * Restarts {@code agy remote-control serve} if its WebChannel / signaling loop stays
          * wedged after a network switch while the phone already has validated internet.
          */
         private void checkAgyHealth(long now) {
@@ -335,13 +396,14 @@ public final class AgentService extends Service {
 
             Logger.logWarn(LOG_TAG, "Restarting Antigravity remote control after stalled connection");
             lastHealthRestartAt = now;
-            end();
             state = State.RESTARTING;
             restartAt = now + TICK_MS;
+            beginStop(now);
         }
 
         /** Wakes an agent that gave up or backed off while the phone was offline. */
         void wakeAfterNetworkRecovery(long now) {
+            if (!wanted || isStopping()) return;
             healthCheckedAt = 0;
             if (session == null && (state == State.GAVE_UP || (state == State.RESTARTING && restartAt > now))) {
                 if (now - lastHealthRestartAt < TICK_MS) return;
@@ -385,6 +447,7 @@ public final class AgentService extends Service {
     private WifiManager.WifiLock mWifiLock;
     private NetworkMonitor mNetworkMonitor;
     private boolean mStarted;
+    private boolean mShuttingDown;
     private long mAdbCheckedAt;
     private int mPairingSeq;
 
@@ -392,8 +455,9 @@ public final class AgentService extends Service {
         @Override
         public void run() {
             tick();
-            boolean fast = false;
-            for (Run run : mRuns) fast |= run.pairingPending;
+            if (!mStarted) return;
+            boolean fast = mShuttingDown;
+            for (Run run : mRuns) fast |= run.pairingPending || run.isStopping();
             mHandler.postDelayed(this, fast ? FAST_TICK_MS : TICK_MS);
         }
     };
@@ -417,8 +481,12 @@ public final class AgentService extends Service {
             shutDown();
             return START_NOT_STICKY;
         }
+        mShuttingDown = false;
         if (!mStarted) startUp();
-        else syncRuns();
+        else {
+            syncRuns();
+            scheduleTickNow();
+        }
         return START_STICKY;
     }
 
@@ -436,6 +504,8 @@ public final class AgentService extends Service {
         stopNetworkMonitor();
         releaseLocks();
         if (mTerminalConnection != null) unbindService(mTerminalConnection);
+        mStarted = false;
+        mShuttingDown = false;
         sRunning = false;
         sStatuses = new ArrayList<>();
         sVersion++;
@@ -488,6 +558,10 @@ public final class AgentService extends Service {
             @Override
             public void onServiceConnected(ComponentName name, IBinder binder) {
                 mTerminal = KitBridge.serviceFrom(binder);
+                if (mShuttingDown) {
+                    finishShutDown();
+                    return;
+                }
                 syncRuns();
                 mHandler.post(mTick);
             }
@@ -506,33 +580,72 @@ public final class AgentService extends Service {
      */
     private void syncRuns() {
         if (mTerminal == null) return;
+        long now = System.currentTimeMillis();
         for (Agent agent : Agent.values()) {
             boolean wanted = enabled(this, agent) && agent.installed() && agent.signedIn();
             Run existing = null;
             for (Run run : mRuns) {
                 if (run.agent == agent) existing = run;
             }
-            if (wanted && existing == null) {
-                mRuns.add(new Run(agent));
-            } else if (!wanted && existing != null) {
-                existing.end();
-                mRuns.remove(existing);
+            if (wanted) {
+                if (existing == null) {
+                    mRuns.add(new Run(agent));
+                } else if (!existing.wanted) {
+                    existing.wanted = true;
+                    existing.failures = 0;
+                    if (!existing.isStopping()) existing.restartAt = now;
+                }
+            } else if (existing != null && existing.wanted) {
+                existing.wanted = false;
+                existing.beginStop(now);
             }
         }
+        pruneStoppedUnwantedRuns();
     }
 
     private void shutDown() {
+        mShuttingDown = true;
+        long now = System.currentTimeMillis();
+        for (Run run : mRuns) {
+            run.wanted = false;
+            run.beginStop(now);
+        }
+        pruneStoppedUnwantedRuns();
+        if (mRuns.isEmpty() || !mStarted) {
+            finishShutDown();
+        } else {
+            publishStatuses();
+            mHandler.removeCallbacks(mTick);
+            mHandler.postDelayed(mTick, FAST_TICK_MS);
+        }
+    }
+
+    private void finishShutDown() {
         mHandler.removeCallbacks(mTick);
         stopNetworkMonitor();
-        for (Run run : mRuns) run.end();
         mRuns.clear();
         releaseLocks();
         mStarted = false;
+        mShuttingDown = false;
         sRunning = false;
         sStatuses = new ArrayList<>();
         sVersion++;
         stopForeground(true);
         stopSelf();
+    }
+
+    private void pruneStoppedUnwantedRuns() {
+        for (int i = mRuns.size() - 1; i >= 0; i--) {
+            Run run = mRuns.get(i);
+            if (!run.wanted && !run.isStopping()) mRuns.remove(i);
+        }
+    }
+
+    private void scheduleTickNow() {
+        if (mTerminal != null) {
+            mHandler.removeCallbacks(mTick);
+            mHandler.post(mTick);
+        }
     }
 
     private void stopNetworkMonitor() {
@@ -565,7 +678,8 @@ public final class AgentService extends Service {
     private void requestPairingFor(Agent agent) {
         if (!agent.supportsPairing()) return;
         for (Run run : mRuns) {
-            if (run.agent == agent && run.session != null && run.session.isRunning()) {
+            if (run.agent == agent && run.wanted && !run.isStopping()
+                && run.session != null && run.session.isRunning()) {
                 run.pairingRequestId = ++mPairingSeq;
                 run.pairingPending = true;
                 run.pairingRequestedAt = System.currentTimeMillis();
@@ -584,6 +698,12 @@ public final class AgentService extends Service {
         if (mTerminal == null) return;
         long now = System.currentTimeMillis();
         for (Run run : mRuns) run.tick(now);
+        pruneStoppedUnwantedRuns();
+        if (mShuttingDown) {
+            publishStatuses();
+            if (mRuns.isEmpty()) finishShutDown();
+            return;
+        }
         publishStatuses();
 
         // This service is in the foreground, so unlike the screen it may use the network
@@ -597,6 +717,7 @@ public final class AgentService extends Service {
     private void publishStatuses() {
         List<Status> statuses = new ArrayList<>();
         for (Run run : mRuns) {
+            if (!run.wanted) continue;
             statuses.add(new Status(run.agent, run.state, run.said, run.link,
                 run.pairingPending, run.pairingCode, run.pairingError));
         }
