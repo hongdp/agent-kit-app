@@ -3,6 +3,19 @@
 What each release of Agent Kit adds on top of Termux. The newest is first. The release
 workflow takes the notes of a release from the section named after its version.
 
+## 0.1.2
+
+- Antigravity CLI now runs via persistent `agy remote-control serve` instead of
+  interactive `agy --remote-control`, reusing one `installation_uuid` and
+  `cliRemoteControlHostname` (initialized to the phone's model when unset) across
+  restarts instead of leaving offline duplicate connections or empty "Untitled
+  Conversation" entries behind.
+- Agent stops and restarts send `SIGTERM` first (waiting up to 3 s) before falling back
+  to `SIGKILL`, so remote tunnels and lock files shut down cleanly.
+- Auto-recover adb and Antigravity remote control after Wi-Fi or network switches:
+  drops stale offline adb entries, reconnects over NsdManager, wakes backed-off agents,
+  and restarts Antigravity when its WebChannel stalls.
+
 ## 0.1.1
 
 - Antigravity CLI no longer leaves a `dbus-daemon` process behind each time it is
