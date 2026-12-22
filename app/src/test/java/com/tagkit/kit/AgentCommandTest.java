@@ -10,11 +10,12 @@ import java.util.List;
 public class AgentCommandTest {
 
     @Test
-    public void agyRemoteControlContinuesLastConversation() {
+    public void agyUsesPersistentRemoteControlServe() {
         List<String> cmd = Arrays.asList(Agent.AGY.remoteControlCommand("Pixel"));
+        Assert.assertEquals(3, cmd.size());
         Assert.assertTrue("expected agy binary in " + cmd, cmd.get(0).endsWith("/.local/bin/agy"));
-        Assert.assertTrue("expected --remote-control in " + cmd, cmd.contains("--remote-control"));
-        Assert.assertTrue("expected --continue in " + cmd, cmd.contains("--continue"));
+        Assert.assertEquals("remote-control", cmd.get(1));
+        Assert.assertEquals("serve", cmd.get(2));
     }
 
 }
